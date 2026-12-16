@@ -5,7 +5,6 @@
  */
 var ROOT_NAME = '정리 서재 보관함';
 var CATS = { love: '연애', money: '재테크', work: '업무', mi: '자기관리(미)', jin: '자기관리(진)', seon: '자기관리(선)' };
-var PENDING = '_올리는 중';
 var PARTS = '_큰 파일 조각';
 var THUMBS = '_표지';
 var MAX_B64 = 12 * 1024 * 1024;   // 한 번에 받는 조각의 최대 길이(base64 글자 수)
@@ -43,10 +42,11 @@ function route_(q) {
   auth_(P, q.code);
 
   if (a === 'list') return { ok: true, items: readIdx_(P) };
+  if (a === 'save') return save_(P, q);
   if (a === 'put') return put_(P, q);
   if (a === 'get') return get_(P, q);
   if (a === 'thumbs') return thumbs_(P, q);
-  if (a === 'add') return locked_(function () { return add_(P, q); });
+  if (a === 'add') return add_(P, q);
   if (a === 'update') return locked_(function () { return update_(P, q); });
   if (a === 'remove') return locked_(function () { return remove_(P, q); });
   if (a === 'changeCode') return locked_(function () { setCode_(P, q.newCode); return { ok: true }; });
@@ -105,6 +105,15 @@ function sub_(parent, name) {
   var it = parent.getFoldersByName(name);
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
+function folder_(P, name) {   // 자주 쓰는 폴더는 id를 기억해 두어 매번 찾지 않습니다
+  var key = 'F_' + name, id = P.getProperty(key);
+  if (id) {
+    try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {}
+  }
+  var made = sub_(root_(P), name);
+  P.setProperty(key, made.getId());
+  return made;
+}
 function safeName_(s) {
   s = String(s || '').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
   return s.slice(0, 80) || '정리본';
@@ -132,65 +141,67 @@ function find_(arr, id) {
   return -1;
 }
 
-/* ───── 파일 올리기: put(조각마다) → add(목록에 등록) ───── */
-function put_(P, q) {
-  var data = String(q.data || '');
-  if (!data || data.length > MAX_B64) fail_('too_large', '조각이 너무 큽니다.');
-  var bytes = Utilities.base64Decode(data);
-  var blob = Utilities.newBlob(bytes, String(q.mime || 'application/octet-stream'), safeName_(q.name));
-  var file = sub_(root_(P), PENDING).createFile(blob);
-  return { ok: true, fileId: file.getId() };
-}
-function add_(P, q) {
-  var m = q.meta || {};
-  var ids = q.fileIds || [];
-  if (!ids.length || ids.length > 12) fail_('bad_request', '파일 정보가 없습니다.');
+/* ───── 파일 올리기: 작은 파일은 save 한 번, 큰 파일은 put(조각마다) → add ───── */
+function newItem_(m, ids) {
+  m = m || {};
   if (!CATS[m.cat]) fail_('bad_request', '탭 정보가 올바르지 않습니다.');
-  var ftype = { pdf: 1, img: 1, hwp: 1 }[m.ftype] ? m.ftype : 'pdf';
-  var ext = /^[a-z0-9]{2,5}$/.test(String(m.ext || '')) ? m.ext : 'pdf';
-  var root = root_(P);
-  var pendingId = sub_(root, PENDING).getId();
-  var files = [];
-  for (var i = 0; i < ids.length; i++) {
-    var f = DriveApp.getFileById(String(ids[i]));
-    var ps = f.getParents();
-    if (!ps.hasNext() || ps.next().getId() !== pendingId) fail_('bad_request', '올린 파일을 찾을 수 없습니다.');
-    files.push(f);
-  }
-  var item = {
+  return {
     id: Utilities.getUuid(),
     title: String(m.title || '제목 없음').slice(0, 120),
     cat: m.cat,
     kind: String(m.kind || '기타').slice(0, 10),
     memo: '',
-    ftype: ftype,
-    ext: ext,
+    ftype: { pdf: 1, img: 1, hwp: 1 }[m.ftype] ? m.ftype : 'pdf',
+    ext: /^[a-z0-9]{2,5}$/.test(String(m.ext || '')) ? m.ext : 'pdf',
     size: Number(m.size) || 0,
     pages: Number(m.pages) || null,
     fileIds: ids,
     thumbId: null,
     createdAt: Date.now()
   };
-  if (files.length === 1) {
-    files[0].setName(safeName_(item.title) + '.' + ext);
-    files[0].moveTo(sub_(root, CATS[item.cat]));
-  } else {
-    var partsFolder = sub_(root, PARTS);
-    for (var k = 0; k < files.length; k++) {
-      files[k].setName(safeName_(item.title) + '.' + ext + '.조각' + (k + 1));
-      files[k].moveTo(partsFolder);
-    }
+}
+function thumb_(P, item, thumb) {
+  if (!thumb || String(thumb).length > 400000) return;
+  try {
+    var tb = Utilities.newBlob(Utilities.base64Decode(String(thumb)), 'image/jpeg', item.id + '.jpg');
+    item.thumbId = folder_(P, THUMBS).createFile(tb).getId();
+  } catch (e) {}
+}
+function pushItem_(P, item) {   // 목록을 고치는 순간만 잠급니다(여러 파일을 동시에 올릴 수 있게)
+  return locked_(function () {
+    var arr = readIdx_(P);
+    arr.push(item);
+    writeIdx_(P, arr);
+    return { ok: true, item: item };
+  });
+}
+function bytes_(data) {
+  data = String(data || '');
+  if (!data || data.length > MAX_B64) fail_('too_large', '조각이 너무 큽니다.');
+  return Utilities.base64Decode(data);
+}
+function save_(P, q) {
+  var item = newItem_(q.meta, []);
+  var blob = Utilities.newBlob(bytes_(q.data), String(q.mime || 'application/octet-stream'), safeName_(item.title) + '.' + item.ext);
+  item.fileIds = [folder_(P, CATS[item.cat]).createFile(blob).getId()];
+  thumb_(P, item, q.thumb);
+  return pushItem_(P, item);
+}
+function put_(P, q) {
+  var blob = Utilities.newBlob(bytes_(q.data), String(q.mime || 'application/octet-stream'), safeName_(q.name));
+  return { ok: true, fileId: folder_(P, PARTS).createFile(blob).getId() };
+}
+function add_(P, q) {
+  var ids = q.fileIds || [];
+  if (ids.length < 2 || ids.length > 12) fail_('bad_request', '파일 정보가 없습니다.');
+  var partsId = folder_(P, PARTS).getId();
+  for (var i = 0; i < ids.length; i++) {
+    var ps = DriveApp.getFileById(String(ids[i])).getParents();
+    if (!ps.hasNext() || ps.next().getId() !== partsId) fail_('bad_request', '올린 파일을 찾을 수 없습니다.');
   }
-  if (q.thumb && String(q.thumb).length < 400000) {
-    try {
-      var tb = Utilities.newBlob(Utilities.base64Decode(String(q.thumb)), 'image/jpeg', item.id + '.jpg');
-      item.thumbId = sub_(root, THUMBS).createFile(tb).getId();
-    } catch (e) {}
-  }
-  var arr = readIdx_(P);
-  arr.push(item);
-  writeIdx_(P, arr);
-  return { ok: true, item: item };
+  var item = newItem_(q.meta, ids);
+  thumb_(P, item, q.thumb);
+  return pushItem_(P, item);
 }
 
 /* ───── 내려받기 ───── */
@@ -232,7 +243,7 @@ function update_(P, q) {
     if (it.fileIds.length === 1) {
       var f = DriveApp.getFileById(it.fileIds[0]);
       if (it.title !== oldTitle) f.setName(safeName_(it.title) + '.' + it.ext);
-      if (it.cat !== oldCat) f.moveTo(sub_(root_(P), CATS[it.cat]));
+      if (it.cat !== oldCat) f.moveTo(folder_(P, CATS[it.cat]));
     }
   } catch (e) {}
   return { ok: true, item: it };

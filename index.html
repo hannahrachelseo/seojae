@@ -167,6 +167,7 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
     </div>
   </section>
   <p class="note" id="note" hidden></p>
+  <p class="note" id="upNote" hidden></p>
   <section class="shelf" id="shelf" aria-live="polite">
     <div class="empty"><b>서재를 여는 중이에요</b>보관된 정리본을 불러오고 있어요.</div>
   </section>
@@ -384,13 +385,14 @@ function pump(){
 
 /* 서가 */
 function render(){
- var counts={};items.forEach(function(it){counts[it.cat]=(counts[it.cat]||0)+1});
+ var all=items.concat(ups.map(function(u){return{id:u.id,title:u.title,cat:u.cat,kind:u.kind,memo:"",ftype:u.p.kind.ftype,ext:u.p.kind.ext,createdAt:u.at,up:u}}));
+ var counts={};all.forEach(function(it){counts[it.cat]=(counts[it.cat]||0)+1});
  CATS.forEach(function(c){$("tab-"+c.id).querySelector(".n").textContent=(counts[c.id]||0)+"권"});
- $("count").textContent=loaded?"보관 "+items.length+"권":"";
+ $("count").textContent=loaded?"보관 "+all.length+"권":"";
  if(!loaded)return;
  var q=$("q").value.trim().toLowerCase(),list;
- if(q)list=items.filter(function(it){return (it.title+" "+it.memo).toLowerCase().indexOf(q)>=0});
- else list=items.filter(function(it){return it.cat===cur});
+ if(q)list=all.filter(function(it){return (it.title+" "+it.memo).toLowerCase().indexOf(q)>=0});
+ else list=all.filter(function(it){return it.cat===cur});
  list.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
  var shelf=$("shelf");shelf.textContent="";
  if(!list.length){
@@ -404,17 +406,21 @@ function render(){
   if(thumbURL[it.id]){var im=el("img");im.alt="";im.src=thumbURL[it.id];cv.appendChild(im)}
   else{var p=el("span","plain");p.appendChild(el("b",null,it.title));p.appendChild(el("i",null,c.han));cv.appendChild(p);needThumb(it)}
   if(it.ftype!=="pdf")cv.appendChild(el("span","fmt",it.ftype==="hwp"?it.ext.toUpperCase():"사진"));
-  cv.addEventListener("click",function(){openReader(it)});
+  cv.addEventListener("click",function(){if(it.up)toast(it.up.state==="fail"?"아직 올라가지 않았어요. ‘다시 올리기’를 눌러주세요.":"올리는 중이에요. 다 올라가면 열 수 있어요.");else openReader(it)});
   var m=el("div","meta"),t=el("div","t");
   t.appendChild(el("h3",null,it.title));
-  var d=el("div","d");d.appendChild(el("span","chip",it.kind));
+  var d=el("div","d");
+  if(it.up){if(it.up.state==="fail"){var rb=el("button","chip","다시 올리기");rb.type="button";rb.style.background="none";rb.addEventListener("click",function(){it.up.state="wait";pumpUps();render()});d.appendChild(rb);d.appendChild(el("span",null,it.up.msg))}
+   else d.appendChild(el("span","chip",it.up.state==="wait"?"올릴 차례를 기다리는 중":"올리는 중"+(it.up.msg?" "+it.up.msg:"…")))}
+  else d.appendChild(el("span","chip",it.kind));
   if(q)d.appendChild(el("span",null,c.ko));
-  d.appendChild(el("span",null,fmtDate(it.createdAt)));
+  if(!it.up)d.appendChild(el("span",null,fmtDate(it.createdAt)));
   if(it.pages)d.appendChild(el("span",null,it.pages+"쪽"));
   t.appendChild(d);
   if(it.memo)t.appendChild(el("p","memo",it.memo));
   var mo=el("button","more","⋯");mo.type="button";mo.setAttribute("aria-label",it.title+" 정보·공유");
-  mo.addEventListener("click",function(){openEdit(it)});
+  if(it.up){mo.textContent="✕";mo.setAttribute("aria-label",it.title+" 올리기 취소");mo.hidden=it.up.state!=="fail"}
+  mo.addEventListener("click",function(){if(it.up){ups=ups.filter(function(x){return x!==it.up});upNote();render()}else openEdit(it)});
   m.appendChild(t);m.appendChild(mo);b.appendChild(cv);b.appendChild(m);shelf.appendChild(b);
  });
 }
@@ -497,37 +503,45 @@ function hwpxThumb(file){
  return JSZip.loadAsync(file).then(function(z){var f=z.file("Preview/PrvImage.png");if(!f)return{};
   return f.async("blob").then(function(b){return imgThumb(new Blob([b],{type:"image/png"}))})});
 }
-async function storeFile(p,cat,kind){
- var k=p.kind,f=p.file;
+/* 올리기는 뒤에서 진행: 누르자마자 서가에 꽂히고, 한 번에 3개씩 동시에 올린다 */
+var ups=[],upSeq=0,upActive=0;
+function upNote(){var n=ups.filter(function(u){return u.state!=="fail"}).length,f=ups.length-n;
+ var t=n?n+"개를 올리는 중이에요. 끝날 때까지 앱을 닫지 말아 주세요.":"";if(f)t+=(t?" ":"")+f+"개는 올리지 못했어요. 그 책의 ‘다시 올리기’를 눌러주세요.";
+ $("upNote").textContent=t;$("upNote").hidden=!t}
+async function sendFile(u){
+ var p=u.p,k=p.kind,f=p.file;
  if(!p.thumbTried){p.thumbTried=true;
-  try{var r=k.ftype==="pdf"?await pdfThumb(f):k.ftype==="img"?await imgThumb(f):k.ext==="hwpx"?await hwpxThumb(f):{};p.pages=r.pages||null;p.thumb=r.blob||null}catch(e){}}
- p.ids=p.ids||[];var n=Math.max(1,Math.ceil(f.size/PART));
- for(var i=p.ids.length;i<n;i++){
-  p.status.textContent=n>1?"올리는 중… ("+(i+1)+"/"+n+")":"올리는 중…";
-  var res=await api("put",{name:f.name+(n>1?".part"+(i+1):""),mime:mimeOf(k),data:await toB64(f.slice(i*PART,(i+1)*PART))});
-  p.ids.push(res.fileId);
+  try{var r=k.ftype==="pdf"?await pdfThumb(f):k.ftype==="img"?await imgThumb(f):k.ext==="hwpx"?await hwpxThumb(f):{};p.pages=r.pages||null;p.thumb=r.blob||null}catch(e){}
+  if(p.thumb){thumbURL[u.id]=URL.createObjectURL(p.thumb);render()}}
+ var meta={title:u.title,cat:u.cat,kind:u.kind,ftype:k.ftype,ext:k.ext,size:f.size,pages:p.pages||null},thumb=p.thumb?await toB64(p.thumb):"",out;
+ var n=Math.max(1,Math.ceil(f.size/PART));
+ if(n===1)out=await api("save",{meta:meta,mime:mimeOf(k),data:await toB64(f),thumb:thumb});
+ else{
+  p.ids=p.ids||[];
+  for(var i=p.ids.length;i<n;i++){
+   u.msg=(i+1)+"/"+n;render();
+   var res=await api("put",{name:safe(u.title)+"."+k.ext+".조각"+(i+1),mime:mimeOf(k),data:await toB64(f.slice(i*PART,(i+1)*PART))});
+   p.ids.push(res.fileId);
+  }
+  out=await api("add",{meta:meta,fileIds:p.ids,thumb:thumb});
  }
- p.status.textContent="서가에 꽂는 중…";
- var out=await api("add",{meta:{title:(p.input.value.trim()||f.name).slice(0,120),cat:cat,kind:kind,ftype:k.ftype,ext:k.ext,size:f.size,pages:p.pages||null},fileIds:p.ids,thumb:p.thumb?await toB64(p.thumb):""});
  var id=String(out.item.id);kvSet("f:"+id,f);
- if(p.thumb){kvSet("t:"+id,p.thumb);thumbURL[id]=URL.createObjectURL(p.thumb);thumbWait[id]=1}
- upsert(out.item);
+ if(p.thumb){kvSet("t:"+id,p.thumb);thumbURL[id]=thumbURL[u.id];thumbWait[id]=1}
+ return out.item;
 }
+function runUp(u){
+ u.state="run";u.msg="";
+ sendFile(u).then(function(item){ups=ups.filter(function(x){return x!==u});upsert(item)},function(e){u.state="fail";u.msg=errText(e)})
+  .then(function(){upActive--;upNote();render();pumpUps()});
+}
+function pumpUps(){for(var i=0;i<ups.length&&upActive<3;i++)if(ups[i].state==="wait"){upActive++;runUp(ups[i])}upNote()}
+window.addEventListener("beforeunload",function(e){if(ups.some(function(u){return u.state!=="fail"})){e.preventDefault();e.returnValue=""}});
 $("upForm").addEventListener("submit",function(ev){
  ev.preventDefault();
- var cat=$("upCat").value,kind=$("upKind").value,todo=pending.filter(function(p){return p.ok&&!p.done});
+ var cat=$("upCat").value,kind=$("upKind").value,todo=pending.filter(function(p){return p.ok});
  if(!todo.length)return;
- $("upSave").disabled=true;$("upCancel").disabled=true;$("upMsg").hidden=true;
- var failed=0;
- (async function(){
-  for(var i=0;i<todo.length;i++){var p=todo[i];
-   try{p.status.className="s";p.input.disabled=true;await storeFile(p,cat,kind);p.done=true;p.status.textContent="보관했어요";}
-   catch(e){failed++;p.input.disabled=false;p.status.className="s err";p.status.textContent=errText(e)}
-  }
-  $("upCancel").disabled=false;
-  if(failed){$("upSave").disabled=false;$("upMsg").textContent="올리지 못한 파일이 있어요. ‘서재에 보관’을 다시 누르면 그 파일만 이어서 올려요.";$("upMsg").hidden=false}
-  else{$("upVeil").hidden=true;$("q").value="";selectCat(cat)}
- })();
+ todo.forEach(function(p){ups.push({id:"tmp-"+(++upSeq),p:p,cat:cat,kind:kind,title:(p.input.value.trim()||p.file.name).slice(0,120),state:"wait",msg:"",at:Date.now()+upSeq})});
+ pending=[];$("upVeil").hidden=true;$("q").value="";selectCat(cat);pumpUps();
 });
 
 /* 정보 수정·삭제 */
