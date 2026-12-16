@@ -213,7 +213,9 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 <div class="veil" id="stVeil" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="stH">
     <h2 id="stH">설정</h2>
+    <p class="hint" id="stVer"></p>
     <div class="stack">
+      <button type="button" class="btn" id="stUpdate">업데이트 확인</button>
       <button type="button" class="btn" id="stBackup">전체 백업 (zip으로 폰에 저장)</button>
       <button type="button" class="btn" id="stClear">이 폰에 받아 둔 사본 비우기</button>
     </div>
@@ -254,6 +256,7 @@ var CATS=[
  {id:"mi",ko:"자기관리 · 미",han:"美",ord:"第四 書架",sub:"아름다움을 가꾸는 기록"},
  {id:"jin",ko:"자기관리 · 진",han:"眞",ord:"第五 書架",sub:"참됨을 채우는 기록"},
  {id:"seon",ko:"자기관리 · 선",han:"善",ord:"第六 書架",sub:"선함을 기르는 기록"}];
+var APP_VERSION="2026.12.16-6";
 var PART=8*1024*1024,MAX=48*1024*1024;
 var IMG={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 var FMT={pdf:"PDF",img:"사진",hwp:"한글"};
@@ -616,7 +619,7 @@ function openReader(it){
 }
 
 /* 설정 */
-$("setBtn").addEventListener("click",function(){$("stMsg").hidden=true;$("stNew").value="";$("stVeil").hidden=false});
+$("setBtn").addEventListener("click",function(){$("stVer").textContent="지금 버전 "+APP_VERSION;$("stMsg").hidden=true;$("stNew").value="";$("stVeil").hidden=false});
 $("stClose").addEventListener("click",function(){$("stVeil").hidden=true});
 $("stBackup").addEventListener("click",function(){
  var b=this;if(!window.JSZip)return;
@@ -650,6 +653,29 @@ $("stOut").addEventListener("click",function(){
  code="";lsSet("seojae.code","");items=[];loaded=false;thumbURL={};thumbWait={};
  kv("readwrite",function(s){return s.clear()});$("stVeil").hidden=true;showGate("login");
 });
+
+/* 업데이트: 앱을 열 때와 다시 돌아올 때 새 버전이 있는지 보고, 있으면 바로 새 화면으로 바꾼다 */
+var lastCheck=0;
+function busyNow(){return !$("reader").hidden||["upVeil","edVeil","stVeil","shVeil"].some(function(v){return !$(v).hidden})}
+function checkUpdate(manual){
+ lastCheck=Date.now();
+ return fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+  var v=String((j&&j.v)||"");
+  if(!v||v===APP_VERSION){if(manual)toast("지금이 최신 버전이에요. ("+APP_VERSION+")");return}
+  if(ups.some(function(u){return u.state!=="fail"})){toast("새 버전이 있어요. 올리기가 끝난 뒤 설정에서 ‘업데이트 확인’을 눌러주세요.");return}
+  var tried="";try{tried=sessionStorage.getItem("seojae.tried")||""}catch(e){}
+  if(!manual&&(tried===v||busyNow()))return;
+  try{sessionStorage.setItem("seojae.tried",v)}catch(e){}
+  toast("새 버전("+v+")으로 바꾸는 중이에요…");
+  var jobs=[];
+  if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));
+  if(navigator.serviceWorker)jobs.push(navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update()}));
+  return Promise.all(jobs).catch(function(){}).then(function(){location.replace("./?v="+encodeURIComponent(v)+"&t="+Date.now()+location.hash)});
+ },function(){if(manual)toast("업데이트를 확인하지 못했어요. 인터넷 연결을 확인해주세요.")});
+}
+$("stUpdate").addEventListener("click",function(){var b=this;b.disabled=true;checkUpdate(true).then(function(){b.disabled=false})});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&Date.now()-lastCheck>60000)checkUpdate(false)});
+setTimeout(function(){checkUpdate(false)},1500);
 
 /* 시작 */
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
