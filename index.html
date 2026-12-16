@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한나의 정리 서재</title>
+<meta name="description" content="영상과 책을 정리한 파일을 주제별로 보관하는 개인 서재">
+<meta name="theme-color" content="#F2ECEA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#160D12" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400;600;900&display=swap" rel="stylesheet">
+<style>
+/* 설계: 인장(도장)이 찍힌 개인 서재. 여섯 주제는 한자 한 글자 인장으로, 문서는 표지가 보이는 책처럼 세운다. */
+:root{--bg:#F2ECEA;--surface:#FBF8F6;--ink:#25131B;--muted:#7B6670;--line:#E0D3D3;--accent:#6B1E3C;--gold:#96753A;
+--love:#A4365A;--money:#2B6951;--work:#2C4C7C;--mi:#774788;--jin:#266878;--seon:#9A6420;
+--display:"Noto Serif KR","Nanum Myeongjo",serif;--body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#160D12;--surface:#21141B;--ink:#F3E8E6;--muted:#A9949C;--line:#3B2731;--accent:#E5A3B7;--gold:#D3B273;--love:#E58FA9;--money:#7FC4A6;--work:#8FB0E6;--mi:#C79BD8;--jin:#7DC3D3;--seon:#E0B06A}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+[data-cat="love"]{--c:var(--love)}[data-cat="money"]{--c:var(--money)}[data-cat="work"]{--c:var(--work)}[data-cat="mi"]{--c:var(--mi)}[data-cat="jin"]{--c:var(--jin)}[data-cat="seon"]{--c:var(--seon)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.btn{height:44px;padding:0 18px;border-radius:11px;border:1px solid var(--line);background:var(--surface);font-weight:500;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.btn.danger{color:var(--love);border-color:var(--love)}
+.btn:disabled{opacity:.5;cursor:default}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:12px;color:var(--muted);font-weight:500}
+.field input,.field select,.field textarea{width:100%;min-height:44px;padding:9px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.field textarea{min-height:92px;resize:vertical}
+.msg{font-size:13px;color:var(--love);margin:0}
+
+/* 문 앞: 코드 입력 */
+.gate{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:28px 20px}
+.gate form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.gate .stamp{width:76px;height:76px;display:grid;place-items:center;font-family:var(--display);font-weight:900;font-size:40px;line-height:1;background:var(--accent);color:var(--bg);border-radius:14px;transform:rotate(-4deg)}
+.gate small{font-size:11px;letter-spacing:.32em;color:var(--gold);font-weight:600;margin-top:10px}
+.gate h1{font-family:var(--display);font-weight:900;font-size:28px;margin:0;line-height:1.25}
+.gate p.lead{margin:0 0 4px;color:var(--muted);font-size:14px}
+
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:28px 0 18px;border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand small{font-size:11px;letter-spacing:.32em;color:var(--gold);font-weight:600}
+.brand h1{font-family:var(--display);font-weight:900;font-size:26px;letter-spacing:-.01em;margin:0;line-height:1.25}
+.side{display:flex;align-items:center;gap:12px;flex:none}
+.count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.seals{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:18px 0 6px}
+.seal{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 4px 10px;background:none;border:1px solid transparent;border-radius:14px;min-width:0;transition:background .25s,border-color .25s}
+.seal .han{width:52px;height:52px;display:grid;place-items:center;font-family:var(--display);font-weight:600;font-size:27px;line-height:1;color:var(--c);border:1.5px solid var(--c);border-radius:10px;transition:background .25s,color .25s,transform .25s}
+.seal .ko{font-size:12.5px;font-weight:500;line-height:1.3;text-align:center}
+.seal .ko em{display:block;font-style:normal;font-size:10px;color:var(--muted);letter-spacing:.08em}
+.seal .n{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.seal[aria-selected="true"]{background:var(--surface);border-color:var(--line)}
+.seal[aria-selected="true"] .han{background:var(--c);color:var(--bg);transform:rotate(-4deg)}
+@media (max-width:640px){.seals{grid-template-columns:repeat(3,1fr);gap:6px}}
+
+.hero{position:relative;overflow:hidden;margin-top:10px;padding:26px 24px 22px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.hero .ghost{position:absolute;right:-8px;top:50%;transform:translateY(-52%);font-family:var(--display);font-weight:900;font-size:190px;line-height:1;color:var(--c);opacity:.1;pointer-events:none;user-select:none}
+.hero .eyebrow{font-size:11px;letter-spacing:.28em;color:var(--c);font-weight:600}
+.hero h2{font-family:var(--display);font-weight:900;font-size:30px;margin:4px 0 2px;letter-spacing:-.01em}
+.hero p{margin:0;color:var(--muted);font-size:14px}
+.tools{position:relative;display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.search{flex:1 1 200px;min-width:0;height:44px;padding:0 14px;background:var(--bg);border:1px solid var(--line);border-radius:11px}
+.search::placeholder{color:var(--muted)}
+.note{margin:14px 0 0;padding:10px 14px;border-left:3px solid var(--gold);background:var(--surface);font-size:13px;color:var(--muted);border-radius:0 8px 8px 0}
+
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:22px 16px;padding:24px 0 80px}
+.book{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cover{position:relative;aspect-ratio:3/4;width:100%;padding:0;border:1px solid var(--line);border-radius:4px 10px 10px 4px;background:var(--surface);overflow:hidden;box-shadow:0 10px 22px -14px rgba(40,10,25,.55);transition:transform .25s,box-shadow .25s}
+.cover::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--c);z-index:1}
+.cover:active{transform:translateY(-3px)}
+.cover img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;background:#fff}
+.cover .plain{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:16px 14px 14px 22px;text-align:left}
+.cover .plain b{font-family:var(--display);font-weight:600;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cover .plain i{font-family:var(--display);font-style:normal;font-size:34px;color:var(--c);opacity:.5;align-self:flex-end;line-height:1}
+.cover .fmt{position:absolute;right:8px;top:8px;z-index:2;padding:1px 7px;border-radius:6px;background:var(--c);color:var(--bg);font-size:10px;font-weight:600;letter-spacing:.06em}
+.meta{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.meta .t{flex:1;min-width:0}
+.meta h3{margin:0;font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta .d{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;padding:0 7px;border:1px solid var(--c);color:var(--c);border-radius:99px;font-size:10.5px;line-height:17px}
+.meta .memo{font-size:12px;color:var(--muted);margin:5px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.more{flex:none;width:36px;height:36px;border:1px solid var(--line);background:var(--surface);border-radius:9px;font-size:15px;line-height:1;color:var(--muted)}
+.empty{grid-column:1/-1;text-align:center;padding:46px 16px;border:1px dashed var(--line);border-radius:16px;color:var(--muted)}
+.empty b{display:block;font-family:var(--display);font-size:19px;color:var(--ink);margin-bottom:4px}
+@media (max-width:420px){.shelf{grid-template-columns:repeat(2,1fr);gap:20px 12px}}
+
+.veil{position:fixed;inset:0;z-index:20;background:rgba(18,8,13,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:520px;max-height:92%;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:22px 20px 24px;display:flex;flex-direction:column;gap:14px}
+@media (min-width:600px){.veil{align-items:center;padding:20px}.sheet{border-radius:20px}}
+.sheet h2{font-family:var(--display);font-weight:900;font-size:21px;margin:0}
+.sheet p.hint{margin:0;font-size:13px;color:var(--muted)}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.acts .sp{flex:1}
+.files{display:flex;flex-direction:column;gap:10px}
+.files .s{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.files .s.err{color:var(--love)}
+.stack{display:flex;flex-direction:column;gap:10px}
+.stack .btn{width:100%;text-align:left}
+hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+
+.reader{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
+.rbar{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.rbar h2{flex:1;min-width:0;margin:0;font-family:var(--display);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbar .btn{height:40px;padding:0 11px}
+.rpg{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rscroll{flex:1;overflow:auto;padding:16px 12px 40px}
+.pages{margin:0 auto;display:flex;flex-direction:column;gap:14px;width:100%;max-width:860px}
+.pg{background:#fff;border:1px solid var(--line);box-shadow:0 8px 20px -14px rgba(0,0,0,.5);width:100%}
+.pg canvas,.pg img{display:block;width:100%;height:auto}
+.rstate{text-align:center;color:var(--muted);padding:60px 16px}
+@media (max-width:520px){.rpg{display:none}}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 32px);padding:11px 16px;background:var(--ink);color:var(--bg);border-radius:12px;font-size:13px}
+</style>
+</head>
+<body>
+
+<section class="gate" id="gate" hidden>
+  <form id="gateForm" autocomplete="off">
+    <div class="stamp" aria-hidden="true">書</div>
+    <small>PRIVATE LIBRARY</small>
+    <h1>한나의 정리 서재</h1>
+    <p class="lead" id="gLead">서재를 여는 중이에요.</p>
+    <div class="field" id="gServerF" hidden><label for="gServer">서버 주소 (Apps Script 웹 앱 URL)</label><input id="gServer" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div class="field" id="gCodeF" hidden><label for="gCode" id="gCodeL">코드</label><input id="gCode" type="password" maxlength="64" autocomplete="off"></div>
+    <div class="field" id="gCode2F" hidden><label for="gCode2">코드 한 번 더</label><input id="gCode2" type="password" maxlength="64" autocomplete="off"></div>
+    <p class="msg" id="gErr" hidden></p>
+    <button class="btn primary" id="gGo" hidden>서재 열기</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+<header class="wrap">
+  <div class="top">
+    <div class="brand"><small>PRIVATE LIBRARY</small><h1>한나의 정리 서재</h1></div>
+    <div class="side"><span class="count" id="count"></span><button class="btn" id="setBtn">설정</button></div>
+  </div>
+</header>
+<nav class="wrap"><div class="seals" role="tablist" aria-label="주제">
+  <button class="seal" role="tab" data-cat="love" id="tab-love"><span class="han">戀</span><span class="ko">연애</span><span class="n">0권</span></button>
+  <button class="seal" role="tab" data-cat="money" id="tab-money"><span class="han">財</span><span class="ko">재테크</span><span class="n">0권</span></button>
+  <button class="seal" role="tab" data-cat="work" id="tab-work"><span class="han">業</span><span class="ko">업무</span><span class="n">0권</span></button>
+  <button class="seal" role="tab" data-cat="mi" id="tab-mi"><span class="han">美</span><span class="ko"><em>자기관리</em>미</span><span class="n">0권</span></button>
+  <button class="seal" role="tab" data-cat="jin" id="tab-jin"><span class="han">眞</span><span class="ko"><em>자기관리</em>진</span><span class="n">0권</span></button>
+  <button class="seal" role="tab" data-cat="seon" id="tab-seon"><span class="han">善</span><span class="ko"><em>자기관리</em>선</span><span class="n">0권</span></button>
+</div></nav>
+<main class="wrap">
+  <section class="hero" id="hero" data-cat="love">
+    <div class="ghost" id="ghost" aria-hidden="true">戀</div>
+    <div class="eyebrow" id="eyebrow">第一 書架</div>
+    <h2 id="catName">연애</h2>
+    <p id="catSub">사랑을 배우는 기록</p>
+    <div class="tools">
+      <input class="search" id="q" type="search" placeholder="제목·메모로 전체 서재 검색" autocomplete="off">
+      <button class="btn primary" id="addBtn">파일 올리기</button>
+      <input type="file" id="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/gif,image/webp,.hwp,.hwpx" multiple hidden>
+    </div>
+  </section>
+  <p class="note" id="note" hidden></p>
+  <section class="shelf" id="shelf" aria-live="polite">
+    <div class="empty"><b>서재를 여는 중이에요</b>보관된 정리본을 불러오고 있어요.</div>
+  </section>
+</main>
+</div>
+
+<div class="veil" id="upVeil" hidden>
+  <form class="sheet" id="upForm" role="dialog" aria-modal="true" aria-labelledby="upTitle">
+    <h2 id="upTitle">정리본 올리기</h2>
+    <div class="files" id="upFiles"></div>
+    <div class="row">
+      <div class="field"><label for="upCat">보관할 탭</label><select id="upCat"></select></div>
+      <div class="field"><label for="upKind">무엇을 정리했나요</label><select id="upKind"><option>영상</option><option>책</option><option>기타</option></select></div>
+    </div>
+    <p class="msg" id="upMsg" hidden></p>
+    <div class="acts"><button type="button" class="btn" id="upCancel">취소</button><button class="btn primary" id="upSave">서재에 보관</button></div>
+  </form>
+</div>
+
+<div class="veil" id="edVeil" hidden>
+  <form class="sheet" id="edForm" role="dialog" aria-modal="true" aria-labelledby="edTitleH">
+    <h2 id="edTitleH">정리본 정보</h2>
+    <div class="field"><label for="edTitle">제목</label><input id="edTitle" maxlength="120" required></div>
+    <div class="row">
+      <div class="field"><label for="edCat">보관할 탭</label><select id="edCat"></select></div>
+      <div class="field"><label for="edKind">종류</label><select id="edKind"><option>영상</option><option>책</option><option>기타</option></select></div>
+    </div>
+    <div class="field"><label for="edMemo">한 줄 메모</label><textarea id="edMemo" maxlength="600" placeholder="핵심 한 문장, 다시 볼 이유 등"></textarea></div>
+    <div class="row"><button type="button" class="btn" id="edShare">카톡·메일로 공유</button><button type="button" class="btn" id="edDown">폰에 저장</button></div>
+    <p class="msg" id="edMsg" hidden></p>
+    <div class="acts"><button type="button" class="btn danger" id="edDel">삭제</button><span class="sp"></span><button type="button" class="btn" id="edCancel">닫기</button><button class="btn primary" id="edSave">저장</button></div>
+  </form>
+</div>
+
+<div class="veil" id="shVeil" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shH">
+    <h2 id="shH">공유할 준비가 됐어요</h2>
+    <p class="hint" id="shName"></p>
+    <div class="acts"><button type="button" class="btn" id="shCancel">취소</button><button type="button" class="btn primary" id="shGo">공유할 앱 고르기</button></div>
+  </div>
+</div>
+
+<div class="veil" id="stVeil" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="stH">
+    <h2 id="stH">설정</h2>
+    <div class="stack">
+      <button type="button" class="btn" id="stBackup">전체 백업 (zip으로 폰에 저장)</button>
+      <button type="button" class="btn" id="stClear">이 폰에 받아 둔 사본 비우기</button>
+    </div>
+    <hr>
+    <div class="field"><label for="stNew">코드 바꾸기 (6자 이상)</label><input id="stNew" type="password" maxlength="64" autocomplete="off"></div>
+    <button type="button" class="btn" id="stChange">새 코드로 바꾸기</button>
+    <p class="msg" id="stMsg" hidden></p>
+    <hr>
+    <div class="acts"><button type="button" class="btn danger" id="stOut">이 폰에서 로그아웃</button><span class="sp"></span><button type="button" class="btn" id="stClose">닫기</button></div>
+  </div>
+</div>
+
+<div class="reader" id="reader" hidden>
+  <div class="rbar">
+    <button class="btn" id="rClose" aria-label="서재로 돌아가기">←</button>
+    <h2 id="rTitle"></h2>
+    <span class="rpg" id="rPg"></span>
+    <button class="btn" id="zOut" aria-label="축소">−</button>
+    <button class="btn" id="zIn" aria-label="확대">＋</button>
+    <button class="btn" id="rShare">공유</button>
+    <button class="btn" id="rDown">저장</button>
+  </div>
+  <div class="rscroll" id="rScroll"><div class="rstate" id="rState"></div><div class="pages" id="pages"></div></div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script>
+(function(){
+"use strict";
+var CATS=[
+ {id:"love",ko:"연애",han:"戀",ord:"第一 書架",sub:"사랑을 배우는 기록"},
+ {id:"money",ko:"재테크",han:"財",ord:"第二 書架",sub:"돈을 공부한 기록"},
+ {id:"work",ko:"업무",han:"業",ord:"第三 書架",sub:"일을 더 잘하기 위한 기록"},
+ {id:"mi",ko:"자기관리 · 미",han:"美",ord:"第四 書架",sub:"아름다움을 가꾸는 기록"},
+ {id:"jin",ko:"자기관리 · 진",han:"眞",ord:"第五 書架",sub:"참됨을 채우는 기록"},
+ {id:"seon",ko:"자기관리 · 선",han:"善",ord:"第六 書架",sub:"선함을 기르는 기록"}];
+var PART=8*1024*1024,MAX=48*1024*1024;
+var IMG={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
+var FMT={pdf:"PDF",img:"사진",hwp:"한글"};
+var $=function(id){return document.getElementById(id)};
+function lsGet(k){try{return localStorage.getItem(k)||""}catch(e){return""}}
+function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
+var SERVER=String(window.SEOJAE_SERVER||"").trim()||lsGet("seojae.server");
+var code=lsGet("seojae.code");
+var items=[],loaded=false,cur="love",pending=[],editing=null,reading=null,toastT=0,gateMode="";
+var thumbURL={},thumbWait={},thumbQueue=[],thumbBusy=false,renderQueued=false,readyShare=null;
+if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc="lib/pdf.worker.min.js"}catch(e){}}
+
+/* 작은 도구 */
+function catOf(id){for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];return CATS[0]}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fmtDate(ms){if(!ms)return"";var d=new Date(ms);function p(n){return n<10?"0"+n:n}return d.getFullYear()+"."+p(d.getMonth()+1)+"."+p(d.getDate())}
+function fmtSize(b){if(!b&&b!==0)return"";return b>=1048576?(b/1048576).toFixed(1)+"MB":Math.max(1,Math.round(b/1024))+"KB"}
+function note(t){var n=$("note");if(t){n.textContent=t;n.hidden=false}else n.hidden=true}
+function toast(t){var e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){e.hidden=true},4500)}
+function extOf(n){var m=/\.([a-z0-9]+)$/i.exec(n||"");return m?m[1].toLowerCase():""}
+function safe(s){return String(s||"").replace(/[\\\/:*?"<>|\u0000-\u001f]/g," ").replace(/\s+/g," ").trim().slice(0,80)||"정리본"}
+function mimeOf(it){return it.ftype==="pdf"?"application/pdf":it.ftype==="img"?(IMG[it.ext]||"image/jpeg"):"application/octet-stream"}
+function classify(f){var x=extOf(f.name);
+ if(f.type==="application/pdf"||x==="pdf")return{ftype:"pdf",ext:"pdf"};
+ if(x==="hwp"||x==="hwpx")return{ftype:"hwp",ext:x};
+ if(IMG[x])return{ftype:"img",ext:x};
+ for(var k in IMG)if(IMG[k]===f.type)return{ftype:"img",ext:k==="jpeg"?"jpg":k};
+ return null}
+function toB64(blob){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){var s=String(fr.result);res(s.slice(s.indexOf(",")+1))};fr.onerror=function(){rej(fr.error)};fr.readAsDataURL(blob)})}
+function b64Bytes(t){var bin=atob(t),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return u}
+function errText(e){var c=e&&e.code;
+ if(c==="auth")return"코드가 맞지 않아요.";
+ if(c==="locked")return"코드를 여러 번 틀려서 15분 동안 잠겼어요. 잠시 후 다시 시도해주세요.";
+ if(c==="too_large")return"파일이 너무 커서 올릴 수 없어요.";
+ if(c==="not_found")return"서재에서 이 파일을 찾지 못했어요.";
+ if(c==="bad_code")return"코드는 6자 이상으로 정해주세요.";
+ if(c==="net")return"서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.";
+ return"처리하지 못했어요. 잠시 후 다시 시도해주세요."+(e&&e.message&&c==="server"?" ("+e.message+")":"")}
+
+/* 서버(Apps Script) 호출 */
+function api(action,body,useCode){
+ var req={action:action,code:useCode!=null?useCode:code};if(body)for(var k in body)req[k]=body[k];
+ return fetch(SERVER,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(req),redirect:"follow"})
+  .then(function(r){if(!r.ok)throw{code:"net"};return r.json()},function(){throw{code:"net"}})
+  .then(function(j){if(!j||!j.ok)throw{code:(j&&j.error)||"server",message:j&&j.message};return j},function(e){throw(e&&e.code)?e:{code:"net"}});
+}
+
+/* 이 폰의 보관함(IndexedDB): 목록과 한 번 받은 파일을 넣어 두어 다시 열 때 빠르게 */
+var idbP=null;
+function idb(){if(!idbP)idbP=new Promise(function(res,rej){var r=indexedDB.open("seojae",1);r.onupgradeneeded=function(){r.result.createObjectStore("kv")};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}});return idbP}
+function kv(mode,fn){return idb().then(function(d){return new Promise(function(res,rej){var tx=d.transaction("kv",mode),q=fn(tx.objectStore("kv"));tx.oncomplete=function(){res(q&&q.result)};tx.onerror=tx.onabort=function(){rej(tx.error)}})}).catch(function(){return undefined})}
+function kvGet(k){return kv("readonly",function(s){return s.get(k)})}
+function kvSet(k,v){return kv("readwrite",function(s){return s.put(v,k)})}
+function kvDel(k){return kv("readwrite",function(s){return s.delete(k)})}
+
+/* 문 앞 */
+function showGate(mode,err){
+ gateMode=mode;$("app").hidden=true;$("gate").hidden=false;
+ $("gServerF").hidden=mode!=="server";$("gCodeF").hidden=!(mode==="setup"||mode==="login");$("gCode2F").hidden=mode!=="setup";
+ $("gGo").hidden=mode==="wait";$("gGo").disabled=false;
+ $("gLead").textContent=mode==="server"?"처음 한 번만, 내 서버 주소를 붙여 넣어주세요.":mode==="setup"?"서재를 여는 코드를 정해주세요. 폰을 바꿔도 이 코드만 넣으면 보관한 파일이 그대로 돌아와요.":mode==="login"?"코드를 넣으면 보관한 파일을 모두 불러와요.":mode==="retry"?"서버에 연결하지 못했어요.":"서재를 여는 중이에요.";
+ $("gCodeL").textContent=mode==="setup"?"새 코드 (6자 이상)":"코드";
+ $("gGo").textContent=mode==="server"?"확인":mode==="setup"?"이 코드로 시작":mode==="retry"?"다시 시도":"서재 열기";
+ $("gErr").textContent=err||"";$("gErr").hidden=!err;
+ if(mode==="login"||mode==="setup"){$("gCode").value="";$("gCode2").value=""}
+}
+function checkStatus(){
+ showGate("wait");
+ api("status").then(function(r){showGate(r.hasCode?"login":"setup")},function(){showGate(window.SEOJAE_SERVER?"retry":"server",window.SEOJAE_SERVER?"인터넷 연결을 확인해주세요.":"서버에 연결하지 못했어요. 주소를 다시 확인해주세요.")});
+}
+$("gateForm").addEventListener("submit",function(ev){
+ ev.preventDefault();var go=$("gGo");
+ if(gateMode==="retry"){checkStatus();return}
+ if(gateMode==="server"){var u=$("gServer").value.trim();
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){showGate("server","https://script.google.com/ 으로 시작하고 /exec 로 끝나는 주소를 넣어주세요.");return}
+  SERVER=u;lsSet("seojae.server",u);checkStatus();return}
+ var c=$("gCode").value;
+ if(gateMode==="setup"){
+  if(c.length<6){showGate("setup","코드는 6자 이상으로 정해주세요.");return}
+  if(c!==$("gCode2").value){showGate("setup","두 코드가 서로 달라요.");return}
+  go.disabled=true;
+  api("setup",null,c).then(function(){code=c;lsSet("seojae.code",c);enter()},function(e){if(e.code==="already")showGate("login","이미 코드가 정해져 있어요. 그 코드를 넣어주세요.");else showGate("setup",errText(e))});return}
+ if(gateMode==="login"){if(!c)return;go.disabled=true;
+  api("list",null,c).then(function(r){code=c;lsSet("seojae.code",c);enter(r.items)},function(e){showGate("login",errText(e))})}
+});
+
+/* 탭 */
+function selectCat(id,fromHash){
+ cur=catOf(id).id;var c=catOf(cur);
+ CATS.forEach(function(x){$("tab-"+x.id).setAttribute("aria-selected",x.id===cur?"true":"false")});
+ $("hero").dataset.cat=cur;$("ghost").textContent=c.han;$("eyebrow").textContent=c.ord;$("catName").textContent=c.ko;$("catSub").textContent=c.sub;
+ if(!fromHash){try{history.replaceState(null,"","#"+cur)}catch(e){}}
+ render();
+}
+CATS.forEach(function(c){
+ $("tab-"+c.id).addEventListener("click",function(){$("q").value="";selectCat(c.id)});
+ ["upCat","edCat"].forEach(function(s){var o=el("option",null,c.ko);o.value=c.id;$(s).appendChild(o)});
+});
+window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(h&&catOf(h).id===h)selectCat(h,true)});
+
+/* 목록 */
+function norm(x){x=x||{};return{id:String(x.id),title:String(x.title||"제목 없음"),cat:catOf(x.cat).id,kind:x.kind?String(x.kind):"기타",memo:x.memo?String(x.memo):"",
+ ftype:FMT[x.ftype]?x.ftype:"pdf",ext:/^[a-z0-9]{2,5}$/.test(x.ext||"")?x.ext:"pdf",fileIds:Array.isArray(x.fileIds)?x.fileIds.map(String):[],thumbId:x.thumbId||null,size:x.size,pages:x.pages,createdAt:x.createdAt}}
+function setItems(arr,fromServer){items=(arr||[]).map(norm);loaded=true;if(fromServer)kvSet("items",arr||[]);render()}
+function upsert(raw){var it=norm(raw),at=-1;items.forEach(function(x,i){if(x.id===it.id)at=i});if(at<0)items.push(it);else items[at]=it;kvSet("items",items);render();return it}
+function refresh(){
+ return api("list").then(function(r){note("");setItems(r.items,true)},function(e){
+  if(e.code==="auth"||e.code==="no_code"){code="";lsSet("seojae.code","");checkStatus();return}
+  note(e.code==="locked"?errText(e):loaded?"지금은 서버에 연결되지 않아 이 폰에 저장된 목록을 보여드려요.":"서버에 연결하지 못했어요. 인터넷 연결을 확인하고 앱을 다시 열어주세요.");
+  if(!loaded){loaded=true;render()}});
+}
+function enter(fresh){
+ $("gate").hidden=true;$("app").hidden=false;
+ var h0=location.hash.slice(1);selectCat(h0&&catOf(h0).id===h0?h0:cur,true);
+ if(fresh){setItems(fresh,true);return}
+ kvGet("items").then(function(a){if(a&&a.length&&!loaded)setItems(a,false)}).then(refresh);
+}
+
+/* 표지 */
+function needThumb(it){
+ if(!it.thumbId||thumbWait[it.id])return;thumbWait[it.id]=1;
+ kvGet("t:"+it.id).then(function(b){if(b instanceof Blob)gotThumb(it.id,b);else{thumbQueue.push(it.id);pump()}});
+}
+function gotThumb(id,blob){thumbURL[id]=URL.createObjectURL(blob);if(!renderQueued){renderQueued=true;setTimeout(function(){renderQueued=false;render()},60)}}
+function pump(){
+ if(thumbBusy||!thumbQueue.length)return;thumbBusy=true;var ids=thumbQueue.splice(0,6);
+ api("thumbs",{ids:ids}).then(function(r){ids.forEach(function(id){var t=r.thumbs&&r.thumbs[id];if(!t)return;var b=new Blob([b64Bytes(t)],{type:"image/jpeg"});kvSet("t:"+id,b);gotThumb(id,b)})},
+  function(){ids.forEach(function(id){delete thumbWait[id]})}).then(function(){thumbBusy=false;pump()});
+}
+
+/* 서가 */
+function render(){
+ var counts={};items.forEach(function(it){counts[it.cat]=(counts[it.cat]||0)+1});
+ CATS.forEach(function(c){$("tab-"+c.id).querySelector(".n").textContent=(counts[c.id]||0)+"권"});
+ $("count").textContent=loaded?"보관 "+items.length+"권":"";
+ if(!loaded)return;
+ var q=$("q").value.trim().toLowerCase(),list;
+ if(q)list=items.filter(function(it){return (it.title+" "+it.memo).toLowerCase().indexOf(q)>=0});
+ else list=items.filter(function(it){return it.cat===cur});
+ list.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+ var shelf=$("shelf");shelf.textContent="";
+ if(!list.length){
+  var e=el("div","empty");
+  if(q){e.appendChild(el("b",null,"찾는 정리본이 없어요"));e.appendChild(document.createTextNode("다른 단어로 검색해보세요."))}
+  else{e.appendChild(el("b",null,"아직 비어 있는 서가예요"));e.appendChild(document.createTextNode("위의 ‘파일 올리기’로 PDF·사진·한글 파일을 꽂아보세요."))}
+  shelf.appendChild(e);return}
+ list.forEach(function(it){
+  var c=catOf(it.cat),b=el("article","book");b.dataset.cat=c.id;
+  var cv=el("button","cover");cv.type="button";cv.setAttribute("aria-label",it.title+" 열기");
+  if(thumbURL[it.id]){var im=el("img");im.alt="";im.src=thumbURL[it.id];cv.appendChild(im)}
+  else{var p=el("span","plain");p.appendChild(el("b",null,it.title));p.appendChild(el("i",null,c.han));cv.appendChild(p);needThumb(it)}
+  if(it.ftype!=="pdf")cv.appendChild(el("span","fmt",it.ftype==="hwp"?it.ext.toUpperCase():"사진"));
+  cv.addEventListener("click",function(){openReader(it)});
+  var m=el("div","meta"),t=el("div","t");
+  t.appendChild(el("h3",null,it.title));
+  var d=el("div","d");d.appendChild(el("span","chip",it.kind));
+  if(q)d.appendChild(el("span",null,c.ko));
+  d.appendChild(el("span",null,fmtDate(it.createdAt)));
+  if(it.pages)d.appendChild(el("span",null,it.pages+"쪽"));
+  t.appendChild(d);
+  if(it.memo)t.appendChild(el("p","memo",it.memo));
+  var mo=el("button","more","⋯");mo.type="button";mo.setAttribute("aria-label",it.title+" 정보·공유");
+  mo.addEventListener("click",function(){openEdit(it)});
+  m.appendChild(t);m.appendChild(mo);b.appendChild(cv);b.appendChild(m);shelf.appendChild(b);
+ });
+}
+$("q").addEventListener("input",render);
+
+/* 파일 받기·저장·공유 */
+function getBlob(it,onStep){
+ return kvGet("f:"+it.id).then(function(b){
+  if(b instanceof Blob)return b;
+  var parts=[],i=0;
+  function next(){
+   if(i>=it.fileIds.length){var blob=new Blob(parts,{type:mimeOf(it)});kvSet("f:"+it.id,blob);return blob}
+   if(onStep)onStep(i+1,it.fileIds.length);
+   return api("get",{fileId:it.fileIds[i]}).then(function(r){parts.push(b64Bytes(r.data));i++;return next()});
+  }
+  if(!it.fileIds.length)throw{code:"not_found"};
+  return next();
+ });
+}
+function fileName(it){return safe(it.title)+"."+it.ext}
+function saveBlob(blob,name){var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
+function downloadItem(it){toast("파일을 준비하는 중이에요…");return getBlob(it).then(function(b){saveBlob(b,fileName(it));toast("‘"+fileName(it)+"’을 폰에 저장했어요.")},function(e){toast(errText(e))})}
+function shareFile(f){
+ return navigator.share({files:[f],title:f.name.replace(/\.[a-z0-9]+$/i,"")}).catch(function(e){
+  if(e&&e.name==="AbortError")return;
+  if(e&&e.name==="NotAllowedError"){readyShare=f;$("shName").textContent=f.name;$("shVeil").hidden=false;return}
+  saveBlob(f,f.name);toast("바로 공유가 되지 않아 파일로 저장했어요. 카톡·메일에서 첨부해 주세요.")});
+}
+function shareItem(it){
+ toast("공유할 파일을 준비하는 중이에요…");
+ return getBlob(it).then(function(b){
+  var f=new File([b],fileName(it),{type:mimeOf(it)});
+  if(!(navigator.canShare&&navigator.canShare({files:[f]}))){saveBlob(b,f.name);toast((it.ftype==="hwp"?"한글 파일은":"이 폰 브라우저에서는")+" 바로 공유가 되지 않아 파일로 저장했어요. 카톡·메일에서 첨부해 주세요.");return}
+  $("toast").hidden=true;return shareFile(f);
+ },function(e){toast(errText(e))});
+}
+$("shCancel").addEventListener("click",function(){$("shVeil").hidden=true;readyShare=null});
+$("shGo").addEventListener("click",function(){var f=readyShare;$("shVeil").hidden=true;readyShare=null;if(f)navigator.share({files:[f]}).catch(function(e){if(e&&e.name==="AbortError")return;saveBlob(f,f.name);toast("바로 공유가 되지 않아 파일로 저장했어요. 카톡·메일에서 첨부해 주세요.")})});
+
+/* 올리기 */
+$("addBtn").addEventListener("click",function(){$("file").value="";$("file").click()});
+$("file").addEventListener("change",function(){
+ var fs=Array.prototype.slice.call(this.files||[]);if(!fs.length)return;
+ pending=fs.map(function(f){var k=classify(f),why="";
+  if(!k)why="PDF, 사진(JPG·PNG·GIF·WEBP), 한글(HWP·HWPX)만 올릴 수 있어요: ";
+  else if(!f.size)why="빈 파일이에요: ";
+  else if(f.size>MAX)why="48MB를 넘어서 올릴 수 없어요: ";
+  return{file:f,kind:k,ok:!why,why:why}});
+ var box=$("upFiles");box.textContent="";
+ pending.forEach(function(p,i){
+  var w=el("div","field"),lab=el("label",null,"제목");lab.htmlFor="upT"+i;
+  var inp=el("input");inp.id="upT"+i;inp.maxLength=120;inp.value=p.file.name.replace(/\.[a-z0-9]+$/i,"");inp.disabled=!p.ok;
+  var s=el("div","s"+(p.ok?"":" err"),p.ok?FMT[p.kind.ftype]+" · "+p.file.name+" · "+fmtSize(p.file.size):p.why+p.file.name);
+  p.input=inp;p.status=s;w.appendChild(lab);w.appendChild(inp);w.appendChild(s);box.appendChild(w);
+ });
+ $("upCat").value=cur;$("upMsg").hidden=true;$("upSave").disabled=!pending.some(function(p){return p.ok});$("upCancel").disabled=false;
+ $("upVeil").hidden=false;
+});
+$("upCancel").addEventListener("click",function(){$("upVeil").hidden=true});
+function canvasBlob(cv){return new Promise(function(res){cv.toBlob(res,"image/jpeg",.75)})}
+function pdfThumb(file){
+ if(!window.pdfjsLib)return Promise.resolve({});
+ return file.arrayBuffer().then(function(buf){return pdfjsLib.getDocument({data:buf,cMapUrl:"lib/cmaps/",cMapPacked:true,standardFontDataUrl:"lib/standard_fonts/"}).promise}).then(function(pdf){
+  return pdf.getPage(1).then(function(page){
+   var v0=page.getViewport({scale:1}),vp=page.getViewport({scale:360/v0.width}),cv=document.createElement("canvas");
+   cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+   var ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);
+   return page.render({canvasContext:ctx,viewport:vp}).promise.then(function(){return canvasBlob(cv)}).then(function(b){var n=pdf.numPages;try{pdf.destroy()}catch(e){}return{blob:b,pages:n}});
+  });
+ });
+}
+function imgThumb(blob){
+ return createImageBitmap(blob).then(function(bm){var s=Math.min(1,360/bm.width),cv=document.createElement("canvas");
+  cv.width=Math.max(1,Math.round(bm.width*s));cv.height=Math.max(1,Math.round(bm.height*s));
+  var ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(bm,0,0,cv.width,cv.height);
+  return canvasBlob(cv).then(function(b){return{blob:b}})});
+}
+function hwpxThumb(file){
+ if(!window.JSZip)return Promise.resolve({});
+ return JSZip.loadAsync(file).then(function(z){var f=z.file("Preview/PrvImage.png");if(!f)return{};
+  return f.async("blob").then(function(b){return imgThumb(new Blob([b],{type:"image/png"}))})});
+}
+async function storeFile(p,cat,kind){
+ var k=p.kind,f=p.file;
+ if(!p.thumbTried){p.thumbTried=true;
+  try{var r=k.ftype==="pdf"?await pdfThumb(f):k.ftype==="img"?await imgThumb(f):k.ext==="hwpx"?await hwpxThumb(f):{};p.pages=r.pages||null;p.thumb=r.blob||null}catch(e){}}
+ p.ids=p.ids||[];var n=Math.max(1,Math.ceil(f.size/PART));
+ for(var i=p.ids.length;i<n;i++){
+  p.status.textContent=n>1?"올리는 중… ("+(i+1)+"/"+n+")":"올리는 중…";
+  var res=await api("put",{name:f.name+(n>1?".part"+(i+1):""),mime:mimeOf(k),data:await toB64(f.slice(i*PART,(i+1)*PART))});
+  p.ids.push(res.fileId);
+ }
+ p.status.textContent="서가에 꽂는 중…";
+ var out=await api("add",{meta:{title:(p.input.value.trim()||f.name).slice(0,120),cat:cat,kind:kind,ftype:k.ftype,ext:k.ext,size:f.size,pages:p.pages||null},fileIds:p.ids,thumb:p.thumb?await toB64(p.thumb):""});
+ var id=String(out.item.id);kvSet("f:"+id,f);
+ if(p.thumb){kvSet("t:"+id,p.thumb);thumbURL[id]=URL.createObjectURL(p.thumb);thumbWait[id]=1}
+ upsert(out.item);
+}
+$("upForm").addEventListener("submit",function(ev){
+ ev.preventDefault();
+ var cat=$("upCat").value,kind=$("upKind").value,todo=pending.filter(function(p){return p.ok&&!p.done});
+ if(!todo.length)return;
+ $("upSave").disabled=true;$("upCancel").disabled=true;$("upMsg").hidden=true;
+ var failed=0;
+ (async function(){
+  for(var i=0;i<todo.length;i++){var p=todo[i];
+   try{p.status.className="s";p.input.disabled=true;await storeFile(p,cat,kind);p.done=true;p.status.textContent="보관했어요";}
+   catch(e){failed++;p.input.disabled=false;p.status.className="s err";p.status.textContent=errText(e)}
+  }
+  $("upCancel").disabled=false;
+  if(failed){$("upSave").disabled=false;$("upMsg").textContent="올리지 못한 파일이 있어요. ‘서재에 보관’을 다시 누르면 그 파일만 이어서 올려요.";$("upMsg").hidden=false}
+  else{$("upVeil").hidden=true;$("q").value="";selectCat(cat)}
+ })();
+});
+
+/* 정보 수정·삭제 */
+function openEdit(it){editing=it;$("edTitle").value=it.title;$("edCat").value=it.cat;$("edKind").value=it.kind;$("edMemo").value=it.memo;
+ $("edMsg").hidden=true;$("edDel").textContent="삭제";$("edDel").dataset.arm="";$("edDel").disabled=false;$("edSave").disabled=false;$("edVeil").hidden=false}
+$("edCancel").addEventListener("click",function(){$("edVeil").hidden=true});
+$("edShare").addEventListener("click",function(){if(editing)shareItem(editing)});
+$("edDown").addEventListener("click",function(){if(editing)downloadItem(editing)});
+$("edForm").addEventListener("submit",function(ev){
+ ev.preventDefault();if(!editing)return;var t=$("edTitle").value.trim();if(!t)return;
+ $("edSave").disabled=true;
+ api("update",{id:editing.id,patch:{title:t,cat:$("edCat").value,kind:$("edKind").value,memo:$("edMemo").value.trim()}})
+  .then(function(r){upsert(r.item);$("edVeil").hidden=true},function(e){$("edMsg").textContent=errText(e);$("edMsg").hidden=false;$("edSave").disabled=false});
+});
+$("edDel").addEventListener("click",function(){
+ if(!editing)return;var b=this;
+ if(!b.dataset.arm){b.dataset.arm="1";b.textContent="정말 삭제 (드라이브 휴지통으로 이동)";return}
+ var it=editing;b.disabled=true;
+ api("remove",{id:it.id}).then(function(){items=items.filter(function(x){return x.id!==it.id});kvSet("items",items);kvDel("f:"+it.id);kvDel("t:"+it.id);$("edVeil").hidden=true;render()},
+  function(e){b.disabled=false;$("edMsg").textContent=errText(e);$("edMsg").hidden=false});
+});
+
+/* 펼쳐 보기 */
+var rTok=0,rPdf=null,zoom=1,io=null,rURL="";
+function closeReader(){rTok++;reading=null;$("reader").hidden=true;$("pages").textContent="";if(io){io.disconnect();io=null}if(rPdf){try{rPdf.destroy()}catch(e){}rPdf=null}if(rURL){URL.revokeObjectURL(rURL);rURL=""}}
+$("rClose").addEventListener("click",closeReader);
+$("rShare").addEventListener("click",function(){if(reading)shareItem(reading)});
+$("rDown").addEventListener("click",function(){if(reading)downloadItem(reading)});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("reader").hidden)closeReader();else["upVeil","edVeil","stVeil","shVeil"].forEach(function(v){$(v).hidden=true})}});
+function applyZoom(){var ps=$("pages");ps.style.width=(zoom*100)+"%";ps.style.maxWidth=(860*zoom)+"px";
+ Array.prototype.forEach.call(ps.children,function(h){if(!h.dataset.n)return;h.dataset.done="";if(io){io.unobserve(h);io.observe(h)}})}
+$("zIn").addEventListener("click",function(){zoom=Math.min(3,zoom+.5);applyZoom()});
+$("zOut").addEventListener("click",function(){zoom=Math.max(1,zoom-.5);applyZoom()});
+function drawPage(h,tok){
+ if(h.dataset.done||!rPdf)return;h.dataset.done="1";var n=+h.dataset.n;
+ rPdf.getPage(n).then(function(page){
+  if(tok!==rTok)return;var v0=page.getViewport({scale:1});
+  var w=Math.min(2400,Math.max(320,h.clientWidth)*Math.min(2,window.devicePixelRatio||1)),vp=page.getViewport({scale:w/v0.width});
+  var cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+  return page.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise.then(function(){if(tok!==rTok)return;h.textContent="";h.appendChild(cv)});
+ }).catch(function(){h.dataset.done=""});
+}
+function openReader(it){
+ closeReader();var tok=rTok;zoom=1;reading=it;
+ $("rTitle").textContent=it.title;$("rPg").textContent="";$("pages").style.width="100%";$("pages").style.maxWidth="860px";
+ var isHwp=it.ftype==="hwp";$("zIn").hidden=isHwp;$("zOut").hidden=isHwp;
+ $("rState").hidden=false;$("reader").hidden=false;$("rScroll").scrollTop=0;
+ if(isHwp){$("rState").textContent="한글("+it.ext.toUpperCase()+") 파일은 이 화면에서 펼쳐 볼 수 없어요. ‘저장’으로 폰에 받아 한글 앱에서 열거나, ‘공유’로 보내주세요.";return}
+ $("rState").textContent="정리본을 펼치는 중이에요.";
+ getBlob(it,function(i,n){if(tok===rTok&&n>1)$("rState").textContent="정리본을 받아 오는 중이에요. ("+i+"/"+n+")"}).then(function(blob){
+  if(tok!==rTok)return;
+  if(it.ftype==="img"){rURL=URL.createObjectURL(blob);var hp=el("div","pg"),pic=el("img");pic.alt=it.title;pic.src=rURL;hp.appendChild(pic);$("pages").appendChild(hp);$("rState").hidden=true;return}
+  if(!window.pdfjsLib)throw{code:"viewer"};
+  return blob.arrayBuffer().then(function(buf){return pdfjsLib.getDocument({data:buf,cMapUrl:"lib/cmaps/",cMapPacked:true,standardFontDataUrl:"lib/standard_fonts/"}).promise}).then(function(pdf){
+   if(tok!==rTok){try{pdf.destroy()}catch(e){}return}
+   rPdf=pdf;return pdf.getPage(1).then(function(p1){
+    if(tok!==rTok)return;var v=p1.getViewport({scale:1}),ps=$("pages");
+    $("rState").hidden=true;$("rPg").textContent="총 "+pdf.numPages+"쪽";
+    io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)drawPage(e.target,tok)})},{root:$("rScroll"),rootMargin:"600px 0px"});
+    for(var i=1;i<=pdf.numPages;i++){var h=el("div","pg");h.dataset.n=i;h.style.aspectRatio=v.width+" / "+v.height;ps.appendChild(h);io.observe(h)}
+   });
+  });
+ }).catch(function(e){if(tok!==rTok)return;$("rState").hidden=false;$("rState").textContent=e&&e.code&&e.code!=="viewer"?errText(e):"이 정리본을 화면에 펼치지 못했어요. ‘저장’으로 폰에 받아 열어보세요."});
+}
+
+/* 설정 */
+$("setBtn").addEventListener("click",function(){$("stMsg").hidden=true;$("stNew").value="";$("stVeil").hidden=false});
+$("stClose").addEventListener("click",function(){$("stVeil").hidden=true});
+$("stBackup").addEventListener("click",function(){
+ var b=this;if(!window.JSZip)return;
+ if(!items.length){toast("아직 보관한 파일이 없어요.");return}
+ var list=items.slice(),z=new JSZip(),used={},miss=0,lines=[];b.disabled=true;
+ (async function(){
+  for(var i=0;i<list.length;i++){var it=list[i];b.textContent="모으는 중 "+(i+1)+"/"+list.length;
+   try{var blob=await getBlob(it);
+    var path=safe(catOf(it.cat).ko)+"/"+safe(it.title),n=path,k=2;while(used[n+"."+it.ext])n=path+" "+(k++);
+    used[n+"."+it.ext]=1;z.file(n+"."+it.ext,blob);
+    lines.push([catOf(it.cat).ko,it.title,it.kind,fmtDate(it.createdAt),it.memo.replace(/\s+/g," ")].join("\t"));
+   }catch(e){miss++}
+  }
+  z.file("목록.txt","탭\t제목\t종류\t올린 날\t메모\n"+lines.join("\n"));
+  b.textContent="압축하는 중";
+  saveBlob(await z.generateAsync({type:"blob",compression:"STORE"}),"정리서재-백업-"+fmtDate(Date.now()).replace(/\./g,"")+".zip");
+  toast(miss?"백업을 저장했어요. 받아 오지 못한 파일 "+miss+"개는 빠졌어요.":"전체 백업을 폰에 저장했어요.");
+ })().catch(function(){toast("백업을 만들지 못했어요. 잠시 후 다시 시도해주세요.")}).then(function(){b.disabled=false;b.textContent="전체 백업 (zip으로 폰에 저장)"});
+});
+$("stClear").addEventListener("click",function(){
+ kv("readwrite",function(s){return s.clear()}).then(function(){kvSet("items",items);thumbURL={};thumbWait={};render();toast("이 폰에 받아 둔 사본을 비웠어요. 서재의 파일은 그대로예요.")});
+});
+$("stChange").addEventListener("click",function(){
+ var n=$("stNew").value,m=$("stMsg"),b=this;
+ if(n.length<6){m.textContent="코드는 6자 이상으로 정해주세요.";m.hidden=false;return}
+ b.disabled=true;
+ api("changeCode",{newCode:n}).then(function(){code=n;lsSet("seojae.code",n);$("stNew").value="";m.hidden=true;toast("코드를 바꿨어요. 다른 기기에서는 새 코드로 다시 열어주세요.")},
+  function(e){m.textContent=errText(e);m.hidden=false}).then(function(){b.disabled=false});
+});
+$("stOut").addEventListener("click",function(){
+ code="";lsSet("seojae.code","");items=[];loaded=false;thumbURL={};thumbWait={};
+ kv("readwrite",function(s){return s.clear()});$("stVeil").hidden=true;showGate("login");
+});
+
+/* 시작 */
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
+if(!SERVER)showGate("server");else if(code)enter();else checkStatus();
+})();
+</script>
+</body>
+</html>

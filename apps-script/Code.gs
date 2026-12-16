@@ -1,0 +1,251 @@
+/**
+ * 한나의 정리 서재 · 서버 (Google Apps Script)
+ * 파일은 내 구글 드라이브의 "정리 서재 보관함" 폴더에 저장되고, 앱은 내가 정한 코드로만 열립니다.
+ * 배포: 배포 > 새 배포 > 유형 "웹 앱" > 실행 계정 "나" > 액세스 권한 "모든 사용자"
+ */
+var ROOT_NAME = '정리 서재 보관함';
+var CATS = { love: '연애', money: '재테크', work: '업무', mi: '자기관리(미)', jin: '자기관리(진)', seon: '자기관리(선)' };
+var PENDING = '_올리는 중';
+var PARTS = '_큰 파일 조각';
+var THUMBS = '_표지';
+var MAX_B64 = 12 * 1024 * 1024;   // 한 번에 받는 조각의 최대 길이(base64 글자 수)
+var MAX_FAILS = 8;                // 코드를 이만큼 틀리면
+var LOCK_MIN = 15;                // 이 시간(분) 동안 잠급니다
+
+function doGet() { return out_({ ok: true, app: 'seojae' }); }
+
+function doPost(e) {
+  var res;
+  try {
+    res = route_(JSON.parse(e.postData.contents));
+  } catch (err) {
+    res = { ok: false, error: (err && err.code) || 'server', message: String((err && err.message) || err) };
+  }
+  return out_(res);
+}
+
+function out_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+function fail_(code, msg) { var e = new Error(msg || code); e.code = code; throw e; }
+
+function route_(q) {
+  var P = PropertiesService.getScriptProperties();
+  var a = q.action;
+  if (a === 'status') return { ok: true, hasCode: !!P.getProperty('CODE_HASH') };
+  if (a === 'setup') return locked_(function () {
+    if (P.getProperty('CODE_HASH')) fail_('already', '이미 코드가 설정되어 있습니다.');
+    setCode_(P, q.code);
+    root_(P);
+    return { ok: true };
+  });
+
+  auth_(P, q.code);
+
+  if (a === 'list') return { ok: true, items: readIdx_(P) };
+  if (a === 'put') return put_(P, q);
+  if (a === 'get') return get_(P, q);
+  if (a === 'thumbs') return thumbs_(P, q);
+  if (a === 'add') return locked_(function () { return add_(P, q); });
+  if (a === 'update') return locked_(function () { return update_(P, q); });
+  if (a === 'remove') return locked_(function () { return remove_(P, q); });
+  if (a === 'changeCode') return locked_(function () { setCode_(P, q.newCode); return { ok: true }; });
+  fail_('bad_request', '알 수 없는 요청입니다.');
+}
+
+/* ───── 코드 확인 ───── */
+function hash_(salt, code) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + code, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < bytes.length; i++) { var b = (bytes[i] + 256) % 256; hex += (b < 16 ? '0' : '') + b.toString(16); }
+  return hex;
+}
+function setCode_(P, code) {
+  code = String(code || '');
+  if (code.length < 6 || code.length > 64) fail_('bad_code', '코드는 6자 이상이어야 합니다.');
+  var salt = Utilities.getUuid();
+  P.setProperty('CODE_SALT', salt);
+  P.setProperty('CODE_HASH', hash_(salt, code));
+}
+function auth_(P, code) {
+  var hash = P.getProperty('CODE_HASH');
+  if (!hash) fail_('no_code', '아직 코드가 설정되지 않았습니다.');
+  var now = Date.now();
+  var until = Number(P.getProperty('LOCK_UNTIL') || 0);
+  if (until > now) fail_('locked', '코드를 여러 번 틀려 잠시 잠겼습니다.');
+  if (hash_(P.getProperty('CODE_SALT') || '', String(code || '')) === hash) {
+    if (P.getProperty('FAILS')) P.deleteProperty('FAILS');
+    return;
+  }
+  var f = {};
+  try { f = JSON.parse(P.getProperty('FAILS') || '{}'); } catch (e) { f = {}; }
+  if (!f.t || now - f.t > LOCK_MIN * 60000) f = { n: 0, t: now };
+  f.n++;
+  if (f.n >= MAX_FAILS) { P.setProperty('LOCK_UNTIL', String(now + LOCK_MIN * 60000)); P.deleteProperty('FAILS'); }
+  else P.setProperty('FAILS', JSON.stringify(f));
+  fail_('auth', '코드가 맞지 않습니다.');
+}
+function locked_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+/* ───── 드라이브 폴더 ───── */
+function root_(P) {
+  var id = P.getProperty('FOLDER_ID');
+  if (id) {
+    try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {}
+  }
+  var made = DriveApp.createFolder(ROOT_NAME);
+  P.setProperty('FOLDER_ID', made.getId());
+  return made;
+}
+function sub_(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+function safeName_(s) {
+  s = String(s || '').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.slice(0, 80) || '정리본';
+}
+
+/* ───── 목록(index.json) ───── */
+function idxFile_(P) {
+  var id = P.getProperty('INDEX_ID');
+  if (id) {
+    try { var f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) {}
+  }
+  var made = root_(P).createFile('index.json', '[]', 'application/json');
+  P.setProperty('INDEX_ID', made.getId());
+  return made;
+}
+function readIdx_(P) {
+  var text = idxFile_(P).getBlob().getDataAsString();
+  var arr = JSON.parse(text);            // 깨졌으면 여기서 멈춰, 빈 목록으로 덮어쓰지 않습니다
+  if (Object.prototype.toString.call(arr) !== '[object Array]') fail_('server', '목록 파일 형식이 올바르지 않습니다.');
+  return arr;
+}
+function writeIdx_(P, arr) { idxFile_(P).setContent(JSON.stringify(arr)); }
+function find_(arr, id) {
+  for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return i;
+  return -1;
+}
+
+/* ───── 파일 올리기: put(조각마다) → add(목록에 등록) ───── */
+function put_(P, q) {
+  var data = String(q.data || '');
+  if (!data || data.length > MAX_B64) fail_('too_large', '조각이 너무 큽니다.');
+  var bytes = Utilities.base64Decode(data);
+  var blob = Utilities.newBlob(bytes, String(q.mime || 'application/octet-stream'), safeName_(q.name));
+  var file = sub_(root_(P), PENDING).createFile(blob);
+  return { ok: true, fileId: file.getId() };
+}
+function add_(P, q) {
+  var m = q.meta || {};
+  var ids = q.fileIds || [];
+  if (!ids.length || ids.length > 12) fail_('bad_request', '파일 정보가 없습니다.');
+  if (!CATS[m.cat]) fail_('bad_request', '탭 정보가 올바르지 않습니다.');
+  var ftype = { pdf: 1, img: 1, hwp: 1 }[m.ftype] ? m.ftype : 'pdf';
+  var ext = /^[a-z0-9]{2,5}$/.test(String(m.ext || '')) ? m.ext : 'pdf';
+  var root = root_(P);
+  var pendingId = sub_(root, PENDING).getId();
+  var files = [];
+  for (var i = 0; i < ids.length; i++) {
+    var f = DriveApp.getFileById(String(ids[i]));
+    var ps = f.getParents();
+    if (!ps.hasNext() || ps.next().getId() !== pendingId) fail_('bad_request', '올린 파일을 찾을 수 없습니다.');
+    files.push(f);
+  }
+  var item = {
+    id: Utilities.getUuid(),
+    title: String(m.title || '제목 없음').slice(0, 120),
+    cat: m.cat,
+    kind: String(m.kind || '기타').slice(0, 10),
+    memo: '',
+    ftype: ftype,
+    ext: ext,
+    size: Number(m.size) || 0,
+    pages: Number(m.pages) || null,
+    fileIds: ids,
+    thumbId: null,
+    createdAt: Date.now()
+  };
+  if (files.length === 1) {
+    files[0].setName(safeName_(item.title) + '.' + ext);
+    files[0].moveTo(sub_(root, CATS[item.cat]));
+  } else {
+    var partsFolder = sub_(root, PARTS);
+    for (var k = 0; k < files.length; k++) {
+      files[k].setName(safeName_(item.title) + '.' + ext + '.조각' + (k + 1));
+      files[k].moveTo(partsFolder);
+    }
+  }
+  if (q.thumb && String(q.thumb).length < 400000) {
+    try {
+      var tb = Utilities.newBlob(Utilities.base64Decode(String(q.thumb)), 'image/jpeg', item.id + '.jpg');
+      item.thumbId = sub_(root, THUMBS).createFile(tb).getId();
+    } catch (e) {}
+  }
+  var arr = readIdx_(P);
+  arr.push(item);
+  writeIdx_(P, arr);
+  return { ok: true, item: item };
+}
+
+/* ───── 내려받기 ───── */
+function get_(P, q) {
+  var id = String(q.fileId || '');
+  var arr = readIdx_(P);
+  var known = false;
+  for (var i = 0; i < arr.length && !known; i++) known = (arr[i].fileIds || []).indexOf(id) >= 0;
+  if (!known) fail_('not_found', '파일을 찾을 수 없습니다.');
+  var blob = DriveApp.getFileById(id).getBlob();
+  return { ok: true, data: Utilities.base64Encode(blob.getBytes()) };
+}
+function thumbs_(P, q) {
+  var want = (q.ids || []).slice(0, 12);
+  var arr = readIdx_(P);
+  var res = {};
+  for (var i = 0; i < want.length; i++) {
+    var at = find_(arr, want[i]);
+    if (at < 0 || !arr[at].thumbId) continue;
+    try { res[want[i]] = Utilities.base64Encode(DriveApp.getFileById(arr[at].thumbId).getBlob().getBytes()); } catch (e) {}
+  }
+  return { ok: true, thumbs: res };
+}
+
+/* ───── 수정 · 삭제 ───── */
+function update_(P, q) {
+  var arr = readIdx_(P);
+  var at = find_(arr, q.id);
+  if (at < 0) fail_('not_found', '정리본을 찾을 수 없습니다.');
+  var it = arr[at];
+  var p = q.patch || {};
+  var oldTitle = it.title, oldCat = it.cat;
+  if (p.title != null && String(p.title).trim()) it.title = String(p.title).trim().slice(0, 120);
+  if (p.cat != null && CATS[p.cat]) it.cat = p.cat;
+  if (p.kind != null) it.kind = String(p.kind).slice(0, 10);
+  if (p.memo != null) it.memo = String(p.memo).slice(0, 600);
+  writeIdx_(P, arr);
+  try {   // 드라이브 안의 파일 이름·폴더도 맞춰 둡니다(실패해도 목록은 이미 저장됨)
+    if (it.fileIds.length === 1) {
+      var f = DriveApp.getFileById(it.fileIds[0]);
+      if (it.title !== oldTitle) f.setName(safeName_(it.title) + '.' + it.ext);
+      if (it.cat !== oldCat) f.moveTo(sub_(root_(P), CATS[it.cat]));
+    }
+  } catch (e) {}
+  return { ok: true, item: it };
+}
+function remove_(P, q) {
+  var arr = readIdx_(P);
+  var at = find_(arr, q.id);
+  if (at < 0) return { ok: true };
+  var it = arr.splice(at, 1)[0];
+  writeIdx_(P, arr);
+  var ids = (it.fileIds || []).concat(it.thumbId ? [it.thumbId] : []);
+  for (var i = 0; i < ids.length; i++) {
+    try { DriveApp.getFileById(ids[i]).setTrashed(true); } catch (e) {}
+  }
+  return { ok: true };
+}

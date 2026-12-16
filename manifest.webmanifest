@@ -1,0 +1,17 @@
+{
+  "name": "한나의 정리 서재",
+  "short_name": "정리 서재",
+  "description": "영상과 책을 정리한 파일을 주제별로 보관하는 개인 서재",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2ECEA",
+  "theme_color": "#F2ECEA",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
