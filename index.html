@@ -256,7 +256,7 @@ var CATS=[
  {id:"mi",ko:"자기관리 · 미",han:"美",ord:"第四 書架",sub:"아름다움을 가꾸는 기록"},
  {id:"jin",ko:"자기관리 · 진",han:"眞",ord:"第五 書架",sub:"참됨을 채우는 기록"},
  {id:"seon",ko:"자기관리 · 선",han:"善",ord:"第六 書架",sub:"선함을 기르는 기록"}];
-var APP_VERSION="2026.12.16-6";
+var APP_VERSION="2026.12.16-7";
 var PART=8*1024*1024,MAX=48*1024*1024;
 var IMG={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 var FMT={pdf:"PDF",img:"사진",hwp:"한글"};
@@ -371,6 +371,7 @@ function refresh(){
 function enter(fresh){
  $("gate").hidden=true;$("app").hidden=false;
  var h0=location.hash.slice(1);selectCat(h0&&catOf(h0).id===h0?h0:cur,true);
+ takeShared();
  if(fresh){setItems(fresh,true);return}
  kvGet("items").then(function(a){if(a&&a.length&&!loaded)setItems(a,false)}).then(refresh);
 }
@@ -466,8 +467,14 @@ $("shGo").addEventListener("click",function(){var f=readyShare;$("shVeil").hidde
 
 /* 올리기 */
 $("addBtn").addEventListener("click",function(){$("file").value="";$("file").click()});
-$("file").addEventListener("change",function(){
- var fs=Array.prototype.slice.call(this.files||[]);if(!fs.length)return;
+$("file").addEventListener("change",function(){openUpload(Array.prototype.slice.call(this.files||[]))});
+/* 삼성노트 등 다른 앱에서 '공유'로 보낸 파일 받기: 서비스 워커가 받아 둔 것을 꺼내 올리기 창을 연다 */
+function takeShared(){
+ if(/[?&]shared=1/.test(location.search)){try{history.replaceState(null,"","./"+location.hash)}catch(e){}}
+ kvGet("shared").then(function(a){if(!a||!a.length)return;kvDel("shared");openUpload(a.filter(function(f){return f instanceof Blob&&f.name}))});
+}
+function openUpload(fs){
+ if(!fs.length)return;
  pending=fs.map(function(f){var k=classify(f),why="";
   if(!k)why="PDF, 사진(JPG·PNG·GIF·WEBP), 한글(HWP·HWPX)만 올릴 수 있어요: ";
   else if(!f.size)why="빈 파일이에요: ";
@@ -482,7 +489,7 @@ $("file").addEventListener("change",function(){
  });
  $("upCat").value=cur;$("upMsg").hidden=true;$("upSave").disabled=!pending.some(function(p){return p.ok});$("upCancel").disabled=false;
  $("upVeil").hidden=false;
-});
+}
 $("upCancel").addEventListener("click",function(){$("upVeil").hidden=true});
 function canvasBlob(cv){return new Promise(function(res){cv.toBlob(res,"image/jpeg",.75)})}
 function pdfThumb(file){
