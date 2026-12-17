@@ -31,7 +31,7 @@ function fail_(code, msg) { var e = new Error(msg || code); e.code = code; throw
 function route_(q) {
   var P = PropertiesService.getScriptProperties();
   var a = q.action;
-  if (a === 'status') return { ok: true, v: 2, hasCode: !!P.getProperty('CODE_HASH') };
+  if (a === 'status') return { ok: true, v: 3, hasCode: !!P.getProperty('CODE_HASH') };
   if (a === 'setup') return locked_(function () {
     if (P.getProperty('CODE_HASH')) fail_('already', '이미 코드가 설정되어 있습니다.');
     setCode_(P, q.code);
@@ -240,6 +240,17 @@ function update_(P, q) {
   if (p.memo != null) it.memo = String(p.memo).slice(0, 600);
   if (p.extra != null) it.extra = String(p.extra).slice(0, 20000);       // 보충 설명
   if (p.summary != null) it.summary = String(p.summary).slice(0, 20000); // 요약
+  if (p.notes != null && typeof p.notes === 'object') {                   // 쪽별 메모: {쪽: {a 보충 설명, b 요약, c 더 공부할 것, d 해야 할 일}}
+    var notes = {}, count = 0;
+    for (var key in p.notes) {
+      var pg = Math.floor(Number(key)), src = p.notes[key];
+      if (!(pg >= 1 && pg <= 5000) || !src || typeof src !== 'object' || count >= 300) continue;
+      var one = {}, any = false;
+      ['a', 'b', 'c', 'd'].forEach(function (f) { if (src[f]) { one[f] = String(src[f]).slice(0, 10000); any = true; } });
+      if (any) { notes[pg] = one; count++; }
+    }
+    it.notes = notes;
+  }
   if (p.stars != null) {                                                  // 즐겨찾기한 쪽 번호
     var seen = {}, stars = [];
     for (var i = 0; i < p.stars.length && stars.length < 300; i++) {

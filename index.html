@@ -120,6 +120,11 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 .pg canvas,.pg img{display:block;width:100%;height:auto}
 .star{position:absolute;top:8px;right:8px;width:42px;height:42px;border-radius:50%;border:1px solid #d9cfd2;background:rgba(255,255,255,.9);color:#9a8a90;font-size:21px;line-height:1;display:grid;place-items:center;padding:0}
 .star[aria-pressed="true"]{color:#C08A1E;border-color:#C08A1E;background:#FFF7E3}
+.nbtn{top:58px;font-size:18px}
+.nbtn[aria-pressed="true"]{color:#fff;border-color:#6B1E3C;background:#6B1E3C}
+.nflag{position:absolute;top:108px;right:8px;padding:1px 8px;border-radius:99px;background:#6B1E3C;color:#fff;font-size:11px;font-weight:600;pointer-events:none}
+.tabs.four{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tabs.four .btn{height:40px;padding:0 10px;font-size:13.5px}
+.nthead{display:flex;align-items:center;gap:10px}.nthead b{flex:1;font-family:var(--display);font-size:17px}
 .ntsheet{pointer-events:auto;max-height:60%;box-shadow:0 -14px 30px -18px rgba(0,0,0,.65)}
 .tabs{display:flex;gap:8px;align-items:center}
 .tabs .btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
@@ -255,10 +260,15 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
   <div class="rscroll"><section class="shelf" id="favList" style="padding-top:8px;max-width:1000px;margin:0 auto"></section></div>
 </div>
 <div class="veil" id="ntVeil" hidden style="z-index:35;background:none;pointer-events:none">
-  <div class="sheet ntsheet" role="dialog" aria-label="내 메모">
-    <div class="tabs"><button type="button" class="btn" id="ntTabA" aria-pressed="true">보충 설명</button><button type="button" class="btn" id="ntTabB" aria-pressed="false">요약</button><span style="flex:1"></span><button type="button" class="btn" id="ntClose">닫기</button></div>
-    <textarea class="nt" id="ntA" maxlength="20000" aria-label="보충 설명" placeholder="공부하다가 덧붙이고 싶은 설명을 적어요"></textarea>
-    <textarea class="nt" id="ntB" maxlength="20000" aria-label="요약" placeholder="이 정리본의 핵심을 내 말로 요약해요" hidden></textarea>
+  <div class="sheet ntsheet" role="dialog" aria-labelledby="ntTitle">
+    <div class="nthead"><b id="ntTitle">메모</b><button type="button" class="btn" id="ntClose">닫기</button></div>
+    <div class="tabs four" id="ntTabs">
+      <button type="button" class="btn" data-k="a" aria-pressed="true">보충 설명</button>
+      <button type="button" class="btn" data-k="b" aria-pressed="false">요약</button>
+      <button type="button" class="btn" data-k="c" aria-pressed="false">더 공부할 것</button>
+      <button type="button" class="btn" data-k="d" aria-pressed="false">해야 할 일</button>
+    </div>
+    <textarea class="nt" id="ntText" maxlength="10000" aria-label="메모 내용"></textarea>
     <p class="hint" id="ntState"></p>
   </div>
 </div>
@@ -277,7 +287,7 @@ var CATS=[
  {id:"mi",ko:"자기관리 · 미",han:"美",ord:"第四 書架",sub:"아름다움을 가꾸는 기록"},
  {id:"jin",ko:"자기관리 · 진",han:"眞",ord:"第五 書架",sub:"참됨을 채우는 기록"},
  {id:"seon",ko:"자기관리 · 선",han:"善",ord:"第六 書架",sub:"선함을 기르는 기록"}];
-var APP_VERSION="2026.12.17-1";
+var APP_VERSION="2026.12.17-2";
 var PART=8*1024*1024,MAX=48*1024*1024;
 var IMG={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 var FMT={pdf:"PDF",img:"사진",hwp:"한글"};
@@ -379,12 +389,17 @@ CATS.forEach(function(c){
 window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(h&&catOf(h).id===h)selectCat(h,true)});
 
 /* 목록 */
+function normNotes(x){
+ var out={},src=x.notes&&typeof x.notes==="object"?x.notes:{};
+ Object.keys(src).forEach(function(k){var n=Math.floor(Number(k)),v=src[k];if(!(n>=1)||!v)return;var o={};["a","b","c","d"].forEach(function(f){if(v[f])o[f]=String(v[f])});if(Object.keys(o).length)out[n]=o});
+ if((x.extra||x.summary)&&!out[1]){out[1]={};if(x.extra)out[1].a=String(x.extra);if(x.summary)out[1].b=String(x.summary)}
+ return out}
 function norm(x){x=x||{};return{id:String(x.id),title:String(x.title||"제목 없음"),cat:catOf(x.cat).id,kind:x.kind?String(x.kind):"기타",memo:x.memo?String(x.memo):"",
  ftype:FMT[x.ftype]?x.ftype:"pdf",ext:/^[a-z0-9]{2,5}$/.test(x.ext||"")?x.ext:"pdf",fileIds:Array.isArray(x.fileIds)?x.fileIds.map(String):[],thumbId:x.thumbId||null,size:x.size,pages:x.pages,createdAt:x.createdAt,
- extra:x.extra?String(x.extra):"",summary:x.summary?String(x.summary):"",stars:Array.isArray(x.stars)?x.stars.map(Number).filter(function(n){return n>=1}):[]}}
+ extra:x.extra?String(x.extra):"",summary:x.summary?String(x.summary):"",notes:normNotes(x),stars:Array.isArray(x.stars)?x.stars.map(Number).filter(function(n){return n>=1}):[]}}
 /* 내 메모(보충 설명·요약)와 즐겨찾기: 먼저 이 폰에 적어 두고, 곧바로 드라이브에 맞춰 올린다 */
 var pend={},serverV=0,syncT=0,syncing=false;
-function overlay(it){var p=pend[it.id];if(p){if(p.extra!=null)it.extra=p.extra;if(p.summary!=null)it.summary=p.summary;if(p.stars)it.stars=p.stars.slice()}return it}
+function overlay(it){var p=pend[it.id];if(p){if(p.extra!=null)it.extra=p.extra;if(p.summary!=null)it.summary=p.summary;if(p.notes)it.notes=JSON.parse(JSON.stringify(p.notes));if(p.stars)it.stars=p.stars.slice()}return it}
 function byId(id){for(var i=0;i<items.length;i++)if(items[i].id===id)return items[i];return null}
 function saveMeta(it,patch){
  var cur=byId(it.id)||it,p=pend[it.id]||(pend[it.id]={});
@@ -393,17 +408,17 @@ function saveMeta(it,patch){
 }
 function syncMeta(){
  if(syncing)return;var ids=Object.keys(pend);
- if(!ids.length||serverV<2||!loaded){ntState();return}
+ if(!ids.length||serverV<3||!loaded){ntState();return}
  var id=ids[0],p=pend[id],t=p.t,patch={},failed=false;
  if(!byId(id)){delete pend[id];kvSet("pend",pend);return syncMeta()}
- ["extra","summary","stars"].forEach(function(k){if(p[k]!=null)patch[k]=p[k]});
+ ["extra","summary","notes","stars"].forEach(function(k){if(p[k]!=null)patch[k]=p[k]});
  syncing=true;
  api("update",{id:id,patch:patch}).then(function(){if(pend[id]&&pend[id].t===t){delete pend[id];kvSet("pend",pend)}},function(e){failed=true;if(e&&e.code==="not_found"){delete pend[id];kvSet("pend",pend);failed=false}})
   .then(function(){syncing=false;ntState();clearTimeout(syncT);if(failed)syncT=setTimeout(syncMeta,15000);else if(Object.keys(pend).length)syncMeta()});
 }
 function ntState(){
  var e=$("ntState");if(!reading){e.textContent="";return}
- e.textContent=pend[reading.id]?(serverV&&serverV<2?"지금은 이 폰에만 저장돼 있어요. 서버를 새 버전으로 바꾸면 드라이브에도 저장돼요.":"저장하는 중이에요…"):"드라이브에 저장됐어요.";
+ e.textContent=pend[reading.id]?(serverV&&serverV<3?"지금은 이 폰에만 저장돼 있어요. 서버를 새 버전으로 바꾸면 드라이브에도 저장돼요.":"저장하는 중이에요…"):"드라이브에 저장됐어요.";
 }
 function setItems(arr,fromServer){items=(arr||[]).map(norm).map(overlay);loaded=true;if(fromServer)kvSet("items",arr||[]);render()}
 function upsert(raw){var it=overlay(norm(raw)),at=-1;items.forEach(function(x,i){if(x.id===it.id)at=i});if(at<0)items.push(it);else items[at]=it;kvSet("items",items);render();return it}
@@ -434,6 +449,10 @@ function pump(){
   function(){ids.forEach(function(id){delete thumbWait[id]})}).then(function(){thumbBusy=false;pump()});
 }
 
+var NK=[["a","보충 설명","공부하다가 덧붙이고 싶은 설명을 적어요"],["b","요약","이 쪽의 핵심을 내 말로 요약해요"],["c","더 공부할 것","더 찾아보거나 깊이 공부할 것을 적어요"],["d","해야 할 일","이 내용으로 실제로 해야 할 일을 적어요"]];
+function noteText(it){var t="";if(it.notes)Object.keys(it.notes).forEach(function(n){var v=it.notes[n];NK.forEach(function(k){if(v[k[0]])t+=" "+v[k[0]]})});return t}
+function noteLine(it){var t=[];Object.keys(it.notes).forEach(function(n){var v=it.notes[n];NK.forEach(function(k){if(v[k[0]])t.push(n+"쪽 ["+k[1]+"] "+v[k[0]].replace(/\s+/g," "))})});return t.join(" / ")}
+
 /* 서가 */
 function render(){
  var all=items.concat(ups.map(function(u){return{id:u.id,title:u.title,cat:u.cat,kind:u.kind,memo:"",ftype:u.p.kind.ftype,ext:u.p.kind.ext,createdAt:u.at,up:u}}));
@@ -443,7 +462,7 @@ function render(){
  var nStar=0;items.forEach(function(it){nStar+=it.stars.length});$("favBtn").textContent="★ 즐겨찾기 모음"+(nStar?" "+nStar:"");
  if(!loaded)return;
  var q=$("q").value.trim().toLowerCase(),list;
- if(q)list=all.filter(function(it){return (it.title+" "+it.memo+" "+(it.extra||"")+" "+(it.summary||"")).toLowerCase().indexOf(q)>=0});
+ if(q)list=all.filter(function(it){return (it.title+" "+it.memo+" "+noteText(it)).toLowerCase().indexOf(q)>=0});
  else list=all.filter(function(it){return it.cat===cur});
  list.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
  var shelf=$("shelf");shelf.textContent="";
@@ -465,7 +484,7 @@ function render(){
   if(it.up){if(it.up.state==="fail"){var rb=el("button","chip","다시 올리기");rb.type="button";rb.style.background="none";rb.addEventListener("click",function(){it.up.state="wait";pumpUps();render()});d.appendChild(rb);d.appendChild(el("span",null,it.up.msg))}
    else d.appendChild(el("span","chip",it.up.state==="wait"?"올릴 차례를 기다리는 중":"올리는 중"+(it.up.msg?" "+it.up.msg:"…")))}
   else d.appendChild(el("span","chip",it.kind));
-  if(it.extra||it.summary)d.appendChild(el("span","chip","내 메모"));
+  var nn=it.notes?Object.keys(it.notes).length:0;if(nn)d.appendChild(el("span","chip","메모 "+nn+"쪽"));
   if(it.stars&&it.stars.length)d.appendChild(el("span",null,"★"+it.stars.length));
   if(q)d.appendChild(el("span",null,c.ko));
   if(!it.up)d.appendChild(el("span",null,fmtDate(it.createdAt)));
@@ -633,7 +652,7 @@ $("rDel").addEventListener("click",function(){
 
 /* 펼쳐 보기 */
 var rTok=0,rPdf=null,zoom=1,io=null,rURL="";
-function closeReader(){rTok++;reading=null;$("ntVeil").hidden=true;if(!$("fav").hidden)renderFav();$("reader").hidden=true;$("pages").textContent="";if(io){io.disconnect();io=null}if(rPdf){try{rPdf.destroy()}catch(e){}rPdf=null}if(rURL){URL.revokeObjectURL(rURL);rURL=""}}
+function closeReader(){rTok++;reading=null;notePaint={};$("ntVeil").hidden=true;if(!$("fav").hidden)renderFav();$("reader").hidden=true;$("pages").textContent="";if(io){io.disconnect();io=null}if(rPdf){try{rPdf.destroy()}catch(e){}rPdf=null}if(rURL){URL.revokeObjectURL(rURL);rURL=""}}
 $("rClose").addEventListener("click",closeReader);
 $("rShare").addEventListener("click",function(){if(reading)shareItem(reading)});
 $("rDown").addEventListener("click",function(){if(reading)downloadItem(reading)});
@@ -664,6 +683,14 @@ function starBtn(it,n,holder){
  });
  paint();holder.appendChild(b);
 }
+var notePaint={};
+function noteBtn(it,n,holder){
+ var b=el("button","star nbtn","✎"),flag=null;b.type="button";
+ function paint(){var cur=byId(it.id)||it,on=!!(cur.notes&&cur.notes[n]);b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",n+"쪽 메모"+(on?" 있음, 열기":" 쓰기"));
+  if(on&&!flag){flag=el("span","nflag","메모 있음");holder.appendChild(flag)}else if(!on&&flag){flag.remove();flag=null}}
+ b.addEventListener("click",function(){openNote(n)});
+ notePaint[n]=paint;paint();holder.appendChild(b);
+}
 function openReader(it,goPage){
  closeReader();var tok=rTok;zoom=1;reading=it;$("rDel").dataset.arm="";$("rDel").textContent="삭제";
  $("rTitle").textContent=it.title;$("rPg").textContent="";$("pages").style.width="100%";$("pages").style.maxWidth="860px";
@@ -673,7 +700,7 @@ function openReader(it,goPage){
  $("rState").textContent="정리본을 펼치는 중이에요.";
  getBlob(it,function(i,n){if(tok===rTok&&n>1)$("rState").textContent="정리본을 받아 오는 중이에요. ("+i+"/"+n+")"}).then(function(blob){
   if(tok!==rTok)return;
-  if(it.ftype==="img"){rURL=URL.createObjectURL(blob);var hp=el("div","pg"),pic=el("img");pic.alt=it.title;pic.src=rURL;hp.appendChild(pic);$("pages").appendChild(hp);starBtn(it,1,hp);$("rState").hidden=true;return}
+  if(it.ftype==="img"){rURL=URL.createObjectURL(blob);var hp=el("div","pg"),pic=el("img");pic.alt=it.title;pic.src=rURL;hp.appendChild(pic);$("pages").appendChild(hp);starBtn(it,1,hp);noteBtn(it,1,hp);$("rState").hidden=true;return}
   if(!window.pdfjsLib)throw{code:"viewer"};
   return blob.arrayBuffer().then(function(buf){return pdfjsLib.getDocument({data:buf,cMapUrl:"lib/cmaps/",cMapPacked:true,standardFontDataUrl:"lib/standard_fonts/"}).promise}).then(function(pdf){
    if(tok!==rTok){try{pdf.destroy()}catch(e){}return}
@@ -681,24 +708,42 @@ function openReader(it,goPage){
     if(tok!==rTok)return;var v=p1.getViewport({scale:1}),ps=$("pages");
     $("rState").hidden=true;$("rPg").textContent="총 "+pdf.numPages+"쪽";
     io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)drawPage(e.target,tok)})},{root:$("rScroll"),rootMargin:"600px 0px"});
-    for(var i=1;i<=pdf.numPages;i++){var h=el("div","pg");h.dataset.n=i;h.style.aspectRatio=v.width+" / "+v.height;ps.appendChild(h);starBtn(it,i,h);io.observe(h)}
+    for(var i=1;i<=pdf.numPages;i++){var h=el("div","pg");h.dataset.n=i;h.style.aspectRatio=v.width+" / "+v.height;ps.appendChild(h);starBtn(it,i,h);noteBtn(it,i,h);io.observe(h)}
     if(goPage&&ps.children[goPage-1])ps.children[goPage-1].scrollIntoView();
    });
   });
  }).catch(function(e){if(tok!==rTok)return;$("rState").hidden=false;$("rState").textContent=e&&e.code&&e.code!=="viewer"?errText(e):"이 정리본을 화면에 펼치지 못했어요. ‘저장’으로 폰에 받아 열어보세요."});
 }
 
-/* 내 메모: 보충 설명 / 요약 */
-function ntTab(a){$("ntTabA").setAttribute("aria-pressed",a?"true":"false");$("ntTabB").setAttribute("aria-pressed",a?"false":"true");$("ntA").hidden=!a;$("ntB").hidden=a}
-$("rNote").addEventListener("click",function(){
- if(!reading)return;if(!$("ntVeil").hidden){$("ntVeil").hidden=true;return}
- $("ntA").value=reading.extra||"";$("ntB").value=reading.summary||"";ntTab(true);ntState();$("ntVeil").hidden=false;
-});
-$("ntTabA").addEventListener("click",function(){ntTab(true)});
-$("ntTabB").addEventListener("click",function(){ntTab(false)});
+/* 쪽별 메모: 보충 설명 / 요약 / 더 공부할 것 / 해야 할 일 */
+var ntPage=1,ntKey="a";
+function curPage(){   // 지금 화면에 가장 많이 보이는 쪽
+ var sc=$("rScroll"),top=sc.getBoundingClientRect().top,kids=$("pages").children;
+ for(var i=0;i<kids.length;i++){if(kids[i].getBoundingClientRect().bottom>top+120)return +(kids[i].dataset.n||1)}
+ return 1}
+function ntPaint(){
+ var v=(reading&&reading.notes&&reading.notes[ntPage])||{};
+ Array.prototype.forEach.call($("ntTabs").children,function(b){var k=b.dataset.k,lab=NK.filter(function(x){return x[0]===k})[0][1];
+  b.setAttribute("aria-pressed",k===ntKey?"true":"false");b.textContent=lab+(v[k]?" ●":"")});
+}
+function ntShow(k){ntKey=k;var v=(reading.notes&&reading.notes[ntPage])||{};$("ntText").value=v[k]||"";$("ntText").placeholder=NK.filter(function(x){return x[0]===k})[0][2];ntPaint()}
+function openNote(n){
+ if(!reading)return;ntPage=n;
+ $("ntTitle").textContent=(reading.ftype==="pdf"?n+"쪽 메모":"메모");
+ var v=(reading.notes&&reading.notes[n])||{},first="a";NK.some(function(x){if(v[x[0]]){first=x[0];return true}});
+ ntShow(first);ntState();$("ntVeil").hidden=false;
+}
+$("rNote").addEventListener("click",function(){if(!reading)return;if(!$("ntVeil").hidden){$("ntVeil").hidden=true;return}openNote(reading.ftype==="pdf"?curPage():1)});
+$("ntTabs").addEventListener("click",function(e){var b=e.target.closest("button");if(b&&reading)ntShow(b.dataset.k)});
 $("ntClose").addEventListener("click",function(){$("ntVeil").hidden=true;render()});
-$("ntA").addEventListener("input",function(){if(reading)saveMeta(reading,{extra:this.value})});
-$("ntB").addEventListener("input",function(){if(reading)saveMeta(reading,{summary:this.value})});
+$("ntText").addEventListener("input",function(){
+ if(!reading)return;
+ var notes=JSON.parse(JSON.stringify(reading.notes||{})),v=notes[ntPage]||{};
+ if(this.value)v[ntKey]=this.value;else delete v[ntKey];
+ if(Object.keys(v).length)notes[ntPage]=v;else delete notes[ntPage];
+ var patch={notes:notes};if(reading.extra||reading.summary){patch.extra="";patch.summary=""}   // 예전 문서 단위 메모는 쪽 메모로 옮겨 적는다
+ saveMeta(reading,patch);ntPaint();if(notePaint[ntPage])notePaint[ntPage]();
+});
 
 /* 즐겨찾기 모음: 별표한 쪽만 모아 보고, 누르면 그 쪽으로 바로 간다 */
 function renderFav(){
@@ -743,10 +788,10 @@ $("stBackup").addEventListener("click",function(){
    try{var blob=await getBlob(it);
     var path=safe(catOf(it.cat).ko)+"/"+safe(it.title),n=path,k=2;while(used[n+"."+it.ext])n=path+" "+(k++);
     used[n+"."+it.ext]=1;z.file(n+"."+it.ext,blob);
-    lines.push([catOf(it.cat).ko,it.title,it.kind,fmtDate(it.createdAt),it.memo.replace(/\s+/g," "),it.stars.join(","),it.extra.replace(/\s+/g," "),it.summary.replace(/\s+/g," ")].join("\t"));
+    lines.push([catOf(it.cat).ko,it.title,it.kind,fmtDate(it.createdAt),it.memo.replace(/\s+/g," "),it.stars.join(","),noteLine(it)].join("\t"));
    }catch(e){miss++}
   }
-  z.file("목록.txt","탭\t제목\t종류\t올린 날\t메모\t즐겨찾기 쪽\t보충 설명\t요약\n"+lines.join("\n"));
+  z.file("목록.txt","탭\t제목\t종류\t올린 날\t한 줄 메모\t즐겨찾기 쪽\t쪽별 메모\n"+lines.join("\n"));
   b.textContent="압축하는 중";
   saveBlob(await z.generateAsync({type:"blob",compression:"STORE"}),"정리서재-백업-"+fmtDate(Date.now()).replace(/\./g,"")+".zip");
   toast(miss?"백업을 저장했어요. 받아 오지 못한 파일 "+miss+"개는 빠졌어요.":"전체 백업을 폰에 저장했어요.");
