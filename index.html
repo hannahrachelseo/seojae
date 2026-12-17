@@ -119,6 +119,21 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 .pg{position:relative;background:#fff;border:1px solid var(--line);box-shadow:0 8px 20px -14px rgba(0,0,0,.5);width:100%}
 .pg canvas,.pg img{display:block;width:100%;height:auto}
 .pg.ph img{filter:blur(2px);opacity:.55}
+.grid{position:fixed;inset:0;z-index:32;background:var(--bg);display:flex;flex-direction:column}
+.gbody{flex:1;overflow:auto;padding:18px 36px 80px}
+.ghint{max-width:900px;margin:0 auto 16px;font-size:13px;color:var(--muted);text-align:center}
+.gwrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:20px 38px;max-width:900px;margin:0 auto}
+.gp{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.gt{position:relative;width:100%;padding:0;background:#fff;border:1px solid var(--line);border-radius:3px;box-shadow:0 6px 14px -10px rgba(40,10,25,.6);overflow:hidden;aspect-ratio:3/4}
+.gt canvas{display:block;width:100%;height:auto}
+.gt.now{outline:2px solid var(--gold);outline-offset:2px}
+.gn{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;gap:4px;align-items:center}
+.gn .b{color:#C08A1E}.gn .m{color:var(--accent)}
+.gins{position:absolute;top:calc(50% - 32px);right:-35px;width:32px;height:32px;border-radius:50%;border:2px solid var(--bg);background:var(--accent);color:var(--bg);font-size:19px;line-height:1;padding:0;display:grid;place-items:center;z-index:2;box-shadow:0 4px 10px -4px rgba(40,10,25,.6)}
+.gins.first{right:auto;left:-35px}
+.inslist{display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.inslist div{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow-wrap:anywhere}
+.inslist span{color:var(--muted);flex:none}
 .rprog{height:3px;background:var(--line);border-radius:2px;overflow:hidden;max-width:260px;margin:10px auto 0}.rprog i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
 .star{position:absolute;top:8px;right:8px;width:42px;height:42px;border-radius:50%;border:1px solid #d9cfd2;background:rgba(255,255,255,.9);color:#9a8a90;font-size:21px;line-height:1;display:grid;place-items:center;padding:0}
 .star[aria-pressed="true"]{color:#C08A1E;border-color:#C08A1E;background:#FFF7E3}
@@ -252,6 +267,7 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
     <span class="rpg" id="rPg"></span>
     <button class="btn" id="zOut" aria-label="축소">−</button>
     <button class="btn" id="zIn" aria-label="확대">＋</button>
+    <button class="btn" id="rGrid" aria-label="쪽 모아보기" hidden>▦</button>
     <button class="btn" id="rNote">메모</button>
     <button class="btn" id="rShare">공유</button>
     <button class="btn" id="rDown">저장</button>
@@ -276,6 +292,23 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
     <p class="hint" id="ntState"></p>
   </div>
 </div>
+<div class="grid" id="grid" hidden>
+  <div class="rbar"><button class="btn" id="gClose" aria-label="정리본으로 돌아가기">←</button><h2 id="gTitle">쪽 모아보기</h2><span class="count" id="gCount"></span></div>
+  <div class="gbody" id="gBody">
+    <p class="ghint">쪽 사이의 <b>+</b>를 누르면 그 자리에 다른 PDF나 사진을 넣을 수 있어요. 쪽을 누르면 그 쪽으로 가요.</p>
+    <div class="gwrap" id="gWrap"></div>
+  </div>
+</div>
+<input type="file" id="insFile" accept="application/pdf,.pdf,image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+<div class="veil" id="insVeil" hidden style="z-index:36">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="insH">
+    <h2 id="insH">끼워 넣기</h2>
+    <p class="hint" id="insWhere"></p>
+    <div class="inslist" id="insList"></div>
+    <p class="msg" id="insMsg" hidden></p>
+    <div class="acts"><button type="button" class="btn" id="insCancel">취소</button><button type="button" class="btn primary" id="insGo">넣기</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="config.js"></script>
@@ -291,7 +324,7 @@ var CATS=[
  {id:"mi",ko:"자기관리 · 미",han:"美",ord:"第四 書架",sub:"아름다움을 가꾸는 기록"},
  {id:"jin",ko:"자기관리 · 진",han:"眞",ord:"第五 書架",sub:"참됨을 채우는 기록"},
  {id:"seon",ko:"자기관리 · 선",han:"善",ord:"第六 書架",sub:"선함을 기르는 기록"}];
-var APP_VERSION="2026.12.17-3";
+var APP_VERSION="2026.12.17-4";
 var PART=8*1024*1024,MAX=48*1024*1024;
 var IMG={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 var FMT={pdf:"PDF",img:"사진",hwp:"한글"};
@@ -680,7 +713,7 @@ function runUp(u){
   .then(function(){upActive--;upNote();render();pumpUps()});
 }
 function pumpUps(){for(var i=0;i<ups.length&&upActive<3;i++)if(ups[i].state==="wait"){upActive++;runUp(ups[i])}upNote()}
-window.addEventListener("beforeunload",function(e){if(ups.some(function(u){return u.state!=="fail"})){e.preventDefault();e.returnValue=""}});
+window.addEventListener("beforeunload",function(e){if(insBusy||ups.some(function(u){return u.state!=="fail"})){e.preventDefault();e.returnValue=""}});
 $("upForm").addEventListener("submit",function(ev){
  ev.preventDefault();
  var cat=$("upCat").value,kind=$("upKind").value,todo=pending.filter(function(p){return p.ok});
@@ -718,11 +751,11 @@ $("rDel").addEventListener("click",function(){
 
 /* 펼쳐 보기 */
 var rTok=0,rPdf=null,zoom=1,io=null,rURL="";
-function closeReader(){rTok++;reading=null;notePaint={};$("ntVeil").hidden=true;if(!$("fav").hidden)renderFav();$("reader").hidden=true;$("pages").textContent="";if(io){io.disconnect();io=null}if(rPdf){try{rPdf.destroy()}catch(e){}rPdf=null}if(rURL){URL.revokeObjectURL(rURL);rURL=""}}
+function closeReader(){rTok++;reading=null;notePaint={};closeGrid();$("ntVeil").hidden=true;if(!$("fav").hidden)renderFav();$("reader").hidden=true;$("pages").textContent="";if(io){io.disconnect();io=null}if(rPdf){try{rPdf.destroy()}catch(e){}rPdf=null}if(rURL){URL.revokeObjectURL(rURL);rURL=""}}
 $("rClose").addEventListener("click",closeReader);
 $("rShare").addEventListener("click",function(){if(reading)shareItem(reading)});
 $("rDown").addEventListener("click",function(){if(reading)downloadItem(reading)});
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("reader").hidden)closeReader();else["upVeil","edVeil","stVeil","shVeil"].forEach(function(v){$(v).hidden=true})}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("insVeil").hidden){if(!insBusy)$("insVeil").hidden=true}else if(!$("grid").hidden)closeGrid();else if(!$("reader").hidden)closeReader();else["upVeil","edVeil","stVeil","shVeil"].forEach(function(v){$(v).hidden=true})}});
 function applyZoom(){var ps=$("pages");ps.style.width=(zoom*100)+"%";ps.style.maxWidth=(860*zoom)+"px";
  Array.prototype.forEach.call(ps.children,function(h){if(!h.dataset.n)return;h.dataset.done="";if(io){io.unobserve(h);io.observe(h)}})}
 $("zIn").addEventListener("click",function(){zoom=Math.min(3,zoom+.5);applyZoom()});
@@ -760,7 +793,7 @@ function noteBtn(it,n,holder){
 function openReader(it,goPage){
  closeReader();var tok=rTok;zoom=1;reading=it;$("rDel").dataset.arm="";$("rDel").textContent="삭제";
  $("rTitle").textContent=it.title;$("rPg").textContent="";$("pages").style.width="100%";$("pages").style.maxWidth="860px";
- var isHwp=it.ftype==="hwp";$("zIn").hidden=isHwp;$("zOut").hidden=isHwp;
+ var isHwp=it.ftype==="hwp";$("zIn").hidden=isHwp;$("zOut").hidden=isHwp;$("rGrid").hidden=true;
  $("rState").hidden=false;$("reader").hidden=false;$("rScroll").scrollTop=0;
  if(isHwp){$("rState").textContent="한글("+it.ext.toUpperCase()+") 파일은 이 화면에서 펼쳐 볼 수 없어요. ‘저장’으로 폰에 받아 한글 앱에서 열거나, ‘공유’로 보내주세요.";return}
  $("rState").textContent="정리본을 펼치는 중이에요.";$("rProg").hidden=true;$("rProgBar").style.width="0";
@@ -778,7 +811,7 @@ function openReader(it,goPage){
    if(tok!==rTok){try{pdf.destroy()}catch(e){}return}
    rPdf=pdf;return pdf.getPage(1).then(function(p1){
     if(tok!==rTok)return;var v=p1.getViewport({scale:1}),ps=$("pages");
-    $("rState").hidden=true;ps.textContent="";$("rPg").textContent="총 "+pdf.numPages+"쪽";
+    $("rState").hidden=true;ps.textContent="";$("rPg").textContent="총 "+pdf.numPages+"쪽";$("rGrid").hidden=false;
     io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)drawPage(e.target,tok)})},{root:$("rScroll"),rootMargin:"600px 0px"});
     for(var i=1;i<=pdf.numPages;i++){var h=el("div","pg");h.dataset.n=i;h.style.aspectRatio=v.width+" / "+v.height;ps.appendChild(h);starBtn(it,i,h);noteBtn(it,i,h);io.observe(h)}
     if(goPage&&ps.children[goPage-1])ps.children[goPage-1].scrollIntoView();
@@ -786,6 +819,131 @@ function openReader(it,goPage){
   });
  }).catch(function(e){if(tok!==rTok)return;$("rProg").hidden=true;$("pages").textContent="";$("rState").hidden=false;$("rState").textContent=e&&e.code&&e.code!=="viewer"?errText(e):"이 정리본을 화면에 펼치지 못했어요. ‘저장’으로 폰에 받아 열어보세요."});
 }
+
+/* 쪽 모아보기(굿노트처럼 전체 쪽을 한눈에) */
+var gIO=null,insAt=0,insFiles=[],insBusy=false;
+function closeGrid(){$("grid").hidden=true;if(gIO){gIO.disconnect();gIO=null}$("gWrap").textContent=""}
+function openGrid(){
+ if(!reading||!rPdf)return;
+ var it=reading,tok=rTok,n=rPdf.numPages,wrap=$("gWrap"),now=curPage();wrap.textContent="";
+ $("gTitle").textContent=it.title;$("gCount").textContent="총 "+n+"쪽";
+ gIO=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){gIO.unobserve(e.target);gThumb(e.target,tok)}})},{root:$("gBody"),rootMargin:"300px 0px"});
+ for(var i=1;i<=n;i++)(function(i){
+  var cell=el("div","gp"),t=el("button","gt");t.type="button";t.dataset.n=i;t.setAttribute("aria-label",i+"쪽으로 가기");if(i===now)t.className="gt now";
+  t.addEventListener("click",function(){closeGrid();var h=$("pages").children[i-1];if(h)h.scrollIntoView()});
+  var lab=el("div","gn");lab.appendChild(el("span",null,i));
+  if(it.stars.indexOf(i)>=0)lab.appendChild(el("span","b","★"));
+  if(it.notes&&it.notes[i])lab.appendChild(el("span","m","✎"));
+  if(i===1){var f=el("button","gins first","+");f.type="button";f.setAttribute("aria-label","맨 앞에 넣기");f.addEventListener("click",function(){pickInsert(0)});cell.appendChild(f)}
+  var plus=el("button","gins","+");plus.type="button";plus.setAttribute("aria-label",i+"쪽 뒤에 넣기");plus.addEventListener("click",function(){pickInsert(i)});
+  cell.appendChild(t);cell.appendChild(lab);cell.appendChild(plus);wrap.appendChild(cell);gIO.observe(t);
+ })(i);
+ $("grid").hidden=false;
+ var cur=wrap.children[now-1];if(cur)cur.scrollIntoView({block:"center"});
+}
+function gThumb(btn,tok){
+ if(!rPdf)return;var n=+btn.dataset.n;
+ rPdf.getPage(n).then(function(page){
+  if(tok!==rTok)return;var v0=page.getViewport({scale:1}),w=Math.max(120,Math.min(320,btn.clientWidth*(window.devicePixelRatio||1))),vp=page.getViewport({scale:w/v0.width});
+  var cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);btn.style.aspectRatio=v0.width+" / "+v0.height;
+  return page.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise.then(function(){if(tok===rTok){btn.textContent="";btn.appendChild(cv)}});
+ }).catch(function(){});
+}
+$("rGrid").addEventListener("click",openGrid);
+$("gClose").addEventListener("click",closeGrid);
+
+/* 끼워 넣기: 고른 PDF·사진을 그 자리에 넣어 하나의 PDF로 합치고, 드라이브의 원본을 바꾼다 */
+var pdfLibP=null;
+function loadPdfLib(){
+ if(window.PDFLib)return Promise.resolve();
+ if(!pdfLibP)pdfLibP=new Promise(function(res,rej){var sc=document.createElement("script");sc.src="lib/pdf-lib.min.js";sc.onload=res;sc.onerror=function(){pdfLibP=null;rej({code:"lib"})};document.head.appendChild(sc)});
+ return pdfLibP;
+}
+function pickInsert(at){
+ if(serverV&&serverV<4){toast("서버를 새 버전으로 바꿔야 쓸 수 있어요.");return}
+ insAt=at;$("insFile").value="";$("insFile").click();loadPdfLib().catch(function(){});
+}
+function insWhereText(){return insAt===0?"맨 앞(1쪽 앞)에 넣어요.":insAt+"쪽과 "+(insAt+1)+"쪽 사이에 넣어요."}
+$("insFile").addEventListener("change",function(){
+ var fs=Array.prototype.slice.call(this.files||[]).filter(function(f){var k=classify(f);return k&&k.ftype!=="hwp"});
+ if(!fs.length){if(this.files&&this.files.length)toast("PDF나 사진만 넣을 수 있어요.");return}
+ insFiles=fs;var box=$("insList");box.textContent="";
+ fs.forEach(function(f){var d=el("div");d.appendChild(el("b",null,f.name));d.appendChild(el("span",null,(classify(f).ftype==="pdf"?"PDF":"사진 1쪽")+" · "+fmtSize(f.size)));box.appendChild(d)});
+ if(insAt>=rPdf.numPages&&insAt>0)$("insWhere").textContent="맨 뒤("+insAt+"쪽 뒤)에 넣어요.";else $("insWhere").textContent=insWhereText();
+ $("insMsg").hidden=true;$("insGo").disabled=false;$("insCancel").disabled=false;$("insGo").textContent="넣기";$("insVeil").hidden=false;
+});
+$("insCancel").addEventListener("click",function(){if(!insBusy)$("insVeil").hidden=true});
+function imgPageBytes(file){   // 폰 사진의 회전 정보를 반영하고, 긴 쪽 2400px 이하 JPEG로 맞춘다
+ return createImageBitmap(file).then(function(bm){
+  var sc=Math.min(1,2400/Math.max(bm.width,bm.height)),cv=document.createElement("canvas");
+  cv.width=Math.max(1,Math.round(bm.width*sc));cv.height=Math.max(1,Math.round(bm.height*sc));
+  var ctx=cv.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(bm,0,0,cv.width,cv.height);
+  return new Promise(function(res){cv.toBlob(res,"image/jpeg",.88)}).then(function(b){return b.arrayBuffer()}).then(function(buf){return{buf:buf,w:cv.width,h:cv.height}});
+ });
+}
+async function mergeInsert(origBlob,files,at){
+ var L=window.PDFLib,doc=await L.PDFDocument.load(await origBlob.arrayBuffer(),{ignoreEncryption:true}),total=doc.getPageCount(),pos=at;
+ var ref=doc.getPage(Math.min(Math.max(at-1,0),total-1)).getSize();
+ for(var i=0;i<files.length;i++){
+  var f=files[i];
+  if(classify(f).ftype==="pdf"){
+   var src=await L.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});
+   var pages=await doc.copyPages(src,src.getPageIndices());
+   pages.forEach(function(pg){doc.insertPage(pos++,pg)});
+  }else{
+   var im=await imgPageBytes(f),img=await doc.embedJpg(im.buf),w=ref.width,h=w*im.h/im.w;
+   var page=doc.insertPage(pos++,[w,h]);page.drawImage(img,{x:0,y:0,width:w,height:h});
+  }
+ }
+ var bytes=await doc.save();
+ return{blob:new Blob([bytes],{type:"application/pdf"}),pages:doc.getPageCount(),added:pos-at};
+}
+function shiftNum(n,at,add){return n>at?n+add:n}
+async function pushReplace(it,blob,pages,thumb,patch,step){
+ var meta={size:blob.size,pages:pages},tb=thumb?await toB64(thumb):"",n=Math.max(1,Math.ceil(blob.size/PART));
+ if(n===1){step("올리는 중…");return api("replace",{id:it.id,meta:meta,mime:"application/pdf",data:await toB64(blob),thumb:tb,patch:patch})}
+ var ids=[];
+ for(var i=0;i<n;i++){step("올리는 중… ("+(i+1)+"/"+n+")");var r=await api("put",{name:safe(it.title)+".pdf.조각"+(i+1),mime:"application/pdf",data:await toB64(blob.slice(i*PART,(i+1)*PART))});ids.push(r.fileId)}
+ step("마무리하는 중…");
+ return api("replace",{id:it.id,meta:meta,fileIds:ids,thumb:tb,patch:patch});
+}
+$("insGo").addEventListener("click",function(){
+ var it=reading;if(!it||insBusy||!insFiles.length)return;
+ var at=insAt,files=insFiles.slice(),btn=this,saved=null;
+ insBusy=true;btn.disabled=true;$("insCancel").disabled=true;$("insMsg").hidden=true;
+ function step(t){btn.textContent=t}
+ (async function(){
+  step("준비하는 중…");
+  await loadPdfLib();
+  while(syncing)await new Promise(function(r){setTimeout(r,300)});
+  clearTimeout(syncT);
+  var orig=await getBlob(it);
+  step("합치는 중…");
+  var m=await mergeInsert(orig,files,at);
+  if(m.blob.size>MAX)throw{code:"too_large"};
+  var cur=byId(it.id)||it,notes={},stars;
+  Object.keys(cur.notes||{}).forEach(function(k){notes[shiftNum(+k,at,m.added)]=cur.notes[k]});
+  stars=(cur.stars||[]).map(function(n){return shiftNum(n,at,m.added)});
+  var thumb=null;
+  if(at===0){try{thumb=(await pdfThumb(new File([m.blob],"x.pdf",{type:"application/pdf"}))).blob||null}catch(e){}}
+  saved=pend[it.id]||null;delete pend[it.id];kvSet("pend",pend);   // 밀린 쪽 번호로 한꺼번에 보낸다
+  var r=await pushReplace(it,m.blob,m.pages,thumb,{notes:notes,stars:stars,extra:"",summary:""},step);
+  saved=null;
+  // 이 폰의 사본·즐겨찾기 미리보기도 밀린 쪽 번호에 맞춘다
+  haveMem[it.id]=1;await kvSet("f:"+it.id,m.blob);
+  var olds=(cur.stars||[]).filter(function(n){return n>at}).sort(function(a,b){return b-a});
+  for(var i=0;i<olds.length;i++){var bl=await kvGet("s:"+it.id+":"+olds[i]);if(bl instanceof Blob){await kvSet("s:"+it.id+":"+(olds[i]+m.added),bl);await kvDel("s:"+it.id+":"+olds[i])}}
+  if(thumb){kvSet("t:"+it.id,thumb);thumbURL[it.id]=URL.createObjectURL(thumb);thumbWait[it.id]=1}
+  var fresh=upsert(r.item);
+  $("insVeil").hidden=true;closeGrid();openReader(fresh,at+1);
+  toast(m.added+"쪽을 넣었어요. 이전 파일은 드라이브 휴지통에 있어요.");
+ })().catch(function(e){
+  if(saved&&!pend[it.id]){pend[it.id]=saved;kvSet("pend",pend);syncMeta()}
+  var c=e&&e.code;
+  $("insMsg").textContent=c==="too_large"?"합친 파일이 48MB를 넘어서 넣을 수 없어요.":c==="lib"?"합치는 기능을 불러오지 못했어요. 인터넷 연결을 확인해주세요.":c?errText(e):"이 파일을 합치지 못했어요. 암호가 걸렸거나 손상된 PDF일 수 있어요.";
+  $("insMsg").hidden=false;btn.textContent="다시 넣기";btn.disabled=false;$("insCancel").disabled=false;
+ }).then(function(){insBusy=false});
+});
 
 /* 쪽별 메모: 보충 설명 / 요약 / 더 공부할 것 / 해야 할 일 */
 var ntPage=1,ntKey="a";

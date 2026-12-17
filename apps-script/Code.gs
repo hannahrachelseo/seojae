@@ -31,7 +31,7 @@ function fail_(code, msg) { var e = new Error(msg || code); e.code = code; throw
 function route_(q) {
   var P = PropertiesService.getScriptProperties();
   var a = q.action;
-  if (a === 'status') return { ok: true, v: 3, hasCode: !!P.getProperty('CODE_HASH') };
+  if (a === 'status') return { ok: true, v: 4, hasCode: !!P.getProperty('CODE_HASH') };
   if (a === 'setup') return locked_(function () {
     if (P.getProperty('CODE_HASH')) fail_('already', '이미 코드가 설정되어 있습니다.');
     setCode_(P, q.code);
@@ -48,6 +48,7 @@ function route_(q) {
   if (a === 'thumbs') return thumbs_(P, q);
   if (a === 'add') return add_(P, q);
   if (a === 'update') return locked_(function () { return update_(P, q); });
+  if (a === 'replace') return replace_(P, q);
   if (a === 'remove') return locked_(function () { return remove_(P, q); });
   if (a === 'changeCode') return locked_(function () { setCode_(P, q.newCode); return { ok: true }; });
   fail_('bad_request', '알 수 없는 요청입니다.');
@@ -241,8 +242,19 @@ function update_(P, q) {
   var at = find_(arr, q.id);
   if (at < 0) fail_('not_found', '정리본을 찾을 수 없습니다.');
   var it = arr[at];
-  var p = q.patch || {};
   var oldTitle = it.title, oldCat = it.cat;
+  applyPatch_(it, q.patch || {});
+  writeIdx_(P, arr);
+  try {   // 드라이브 안의 파일 이름·폴더도 맞춰 둡니다(실패해도 목록은 이미 저장됨)
+    if (it.fileIds.length === 1) {
+      var f = DriveApp.getFileById(it.fileIds[0]);
+      if (it.title !== oldTitle) f.setName(safeName_(it.title) + '.' + it.ext);
+      if (it.cat !== oldCat) f.moveTo(folder_(P, CATS[it.cat]));
+    }
+  } catch (e) {}
+  return { ok: true, item: it };
+}
+function applyPatch_(it, p) {
   if (p.title != null && String(p.title).trim()) it.title = String(p.title).trim().slice(0, 120);
   if (p.cat != null && CATS[p.cat]) it.cat = p.cat;
   if (p.kind != null) it.kind = String(p.kind).slice(0, 10);
@@ -269,15 +281,51 @@ function update_(P, q) {
     stars.sort(function (x, y) { return x - y; });
     it.stars = stars;
   }
-  writeIdx_(P, arr);
-  try {   // 드라이브 안의 파일 이름·폴더도 맞춰 둡니다(실패해도 목록은 이미 저장됨)
-    if (it.fileIds.length === 1) {
-      var f = DriveApp.getFileById(it.fileIds[0]);
-      if (it.title !== oldTitle) f.setName(safeName_(it.title) + '.' + it.ext);
-      if (it.cat !== oldCat) f.moveTo(folder_(P, CATS[it.cat]));
+}
+
+/* 쪽 끼워 넣기 등으로 파일 내용이 바뀌었을 때: 새 파일로 바꾸고, 쪽 번호가 밀린 메모·별표도 함께 고친다 */
+function replace_(P, q) {
+  var m = q.meta || {}, ids, made = [];
+  var cur = (function () { var arr = readIdx_(P), at = find_(arr, q.id); if (at < 0) fail_('not_found', '정리본을 찾을 수 없습니다.'); return arr[at]; })();
+  if (q.data) {
+    var blob = Utilities.newBlob(bytes_(q.data), String(q.mime || 'application/pdf'), safeName_(cur.title) + '.' + (cur.ext || 'pdf'));
+    ids = [folder_(P, CATS[cur.cat] || CATS.love).createFile(blob).getId()];
+    made = ids.slice();
+  } else {
+    ids = q.fileIds || [];
+    if (ids.length < 2 || ids.length > 12) fail_('bad_request', '파일 정보가 없습니다.');
+    var partsId = folder_(P, PARTS).getId();
+    for (var i = 0; i < ids.length; i++) {
+      var ps = DriveApp.getFileById(String(ids[i])).getParents();
+      if (!ps.hasNext() || ps.next().getId() !== partsId) fail_('bad_request', '올린 파일을 찾을 수 없습니다.');
     }
-  } catch (e) {}
-  return { ok: true, item: it };
+  }
+  var tmp = { id: cur.id, thumbId: null };
+  thumb_(P, tmp, q.thumb);
+  if (tmp.thumbId) made.push(tmp.thumbId);
+  var res;
+  try {
+    res = locked_(function () {
+      var arr = readIdx_(P), at = find_(arr, q.id);
+      if (at < 0) fail_('not_found', '정리본을 찾을 수 없습니다.');
+      var it = arr[at], old = (it.fileIds || []).slice();
+      it.fileIds = ids;
+      if (Number(m.size)) it.size = Number(m.size);
+      if (Number(m.pages)) it.pages = Number(m.pages);
+      if (tmp.thumbId) { if (it.thumbId) old.push(it.thumbId); it.thumbId = tmp.thumbId; }
+      applyPatch_(it, q.patch || {});
+      writeIdx_(P, arr);
+      return { it: it, old: old };
+    });
+  } catch (err) {
+    for (var k = 0; k < made.length; k++) { try { DriveApp.getFileById(made[k]).setTrashed(true); } catch (e) {} }
+    throw err;
+  }
+  for (var j = 0; j < res.old.length; j++) {   // 예전 파일은 드라이브 휴지통으로
+    if (ids.indexOf(res.old[j]) >= 0) continue;
+    try { DriveApp.getFileById(res.old[j]).setTrashed(true); } catch (e) {}
+  }
+  return { ok: true, item: res.it };
 }
 function remove_(P, q) {
   var arr = readIdx_(P);
