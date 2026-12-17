@@ -31,7 +31,7 @@ function fail_(code, msg) { var e = new Error(msg || code); e.code = code; throw
 function route_(q) {
   var P = PropertiesService.getScriptProperties();
   var a = q.action;
-  if (a === 'status') return { ok: true, hasCode: !!P.getProperty('CODE_HASH') };
+  if (a === 'status') return { ok: true, v: 2, hasCode: !!P.getProperty('CODE_HASH') };
   if (a === 'setup') return locked_(function () {
     if (P.getProperty('CODE_HASH')) fail_('already', '이미 코드가 설정되어 있습니다.');
     setCode_(P, q.code);
@@ -238,6 +238,17 @@ function update_(P, q) {
   if (p.cat != null && CATS[p.cat]) it.cat = p.cat;
   if (p.kind != null) it.kind = String(p.kind).slice(0, 10);
   if (p.memo != null) it.memo = String(p.memo).slice(0, 600);
+  if (p.extra != null) it.extra = String(p.extra).slice(0, 20000);       // 보충 설명
+  if (p.summary != null) it.summary = String(p.summary).slice(0, 20000); // 요약
+  if (p.stars != null) {                                                  // 즐겨찾기한 쪽 번호
+    var seen = {}, stars = [];
+    for (var i = 0; i < p.stars.length && stars.length < 300; i++) {
+      var n = Math.floor(Number(p.stars[i]));
+      if (n >= 1 && n <= 5000 && !seen[n]) { seen[n] = 1; stars.push(n); }
+    }
+    stars.sort(function (x, y) { return x - y; });
+    it.stars = stars;
+  }
   writeIdx_(P, arr);
   try {   // 드라이브 안의 파일 이름·폴더도 맞춰 둡니다(실패해도 목록은 이미 저장됨)
     if (it.fileIds.length === 1) {

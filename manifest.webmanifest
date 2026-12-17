@@ -41,18 +41,7 @@
           "name": "files",
           "accept": [
             "application/pdf",
-            "image/png",
-            "image/jpeg",
-            "image/gif",
-            "image/webp",
-            ".pdf",
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".gif",
-            ".webp",
-            ".hwp",
-            ".hwpx"
+            "image/*"
           ]
         }
       ]
