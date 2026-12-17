@@ -135,7 +135,14 @@ function readIdx_(P) {
   if (Object.prototype.toString.call(arr) !== '[object Array]') fail_('server', '목록 파일 형식이 올바르지 않습니다.');
   return arr;
 }
-function writeIdx_(P, arr) { idxFile_(P).setContent(JSON.stringify(arr)); }
+function writeIdx_(P, arr) { idxFile_(P).setContent(JSON.stringify(arr)); idsCache_(arr); }
+function idsCache_(arr) {   // 내려받기 확인용: 서재에 있는 파일 id 목록을 6시간 기억해 둔다
+  var ids = [];
+  for (var i = 0; i < arr.length; i++) ids = ids.concat(arr[i].fileIds || []);
+  var s = ids.join(',');
+  try { if (s.length < 95000) CacheService.getScriptCache().put('IDS', s, 21600); } catch (e) {}
+  return ids;
+}
 function find_(arr, id) {
   for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return i;
   return -1;
@@ -207,9 +214,11 @@ function add_(P, q) {
 /* ───── 내려받기 ───── */
 function get_(P, q) {
   var id = String(q.fileId || '');
-  var arr = readIdx_(P);
-  var known = false;
-  for (var i = 0; i < arr.length && !known; i++) known = (arr[i].fileIds || []).indexOf(id) >= 0;
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) fail_('not_found', '파일을 찾을 수 없습니다.');
+  var cached = null;
+  try { cached = CacheService.getScriptCache().get('IDS'); } catch (e) {}
+  var known = cached != null && (',' + cached + ',').indexOf(',' + id + ',') >= 0;
+  if (!known) known = idsCache_(readIdx_(P)).indexOf(id) >= 0;   // 캐시에 없으면 목록 파일로 다시 확인
   if (!known) fail_('not_found', '파일을 찾을 수 없습니다.');
   var blob = DriveApp.getFileById(id).getBlob();
   return { ok: true, data: Utilities.base64Encode(blob.getBytes()) };
